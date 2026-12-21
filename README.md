@@ -398,7 +398,7 @@ This repository is consumed as a reference. It has no API, no service endpoint, 
 
 ### Consumer smoke check
 
-Run this in an empty directory. It installs the pinned engine into a local virtual environment and validates the canonical example record against the pinned schema. The engine commit is pinned; its Python dependencies resolve within the ranges that commit declares.
+Run this in an empty directory, with `python3` resolving to Python 3.11 or newer. It installs the pinned engine into a local virtual environment and validates the canonical example record against the pinned schema. The engine commit is pinned; its Python dependencies resolve within the ranges that commit declares.
 
 ```bash
 set -eu
