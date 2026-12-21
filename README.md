@@ -392,6 +392,29 @@ editorial-standards/
     test_editorial_contracts.py
 ```
 
+## Delivery: reference only
+
+This repository is consumed as a reference. It has no API, no service endpoint, and no released package. It owns the editorial voice, rubric, and audience-template contracts. The canonical project-record shape lives in `organvm-iv-taxis/schema-definitions` at `2c2b7c8b0e841a4abde82230be88524d43f9b3c2`, and the validator that executes it lives in `4444J99/organvm-engine` at `5a11b04b663dc6936c3c300dd679e1987e8e66e9`.
+
+### Consumer smoke check
+
+Run this in an empty directory. It installs the pinned engine into a local virtual environment and validates the canonical example record against the pinned schema. The engine commit is pinned; its Python dependencies resolve within the ranges that commit declares.
+
+```bash
+set -eu
+python3 -m venv .venv
+.venv/bin/pip install "git+https://github.com/4444J99/organvm-engine.git@5a11b04b663dc6936c3c300dd679e1987e8e66e9"
+git init -q schema-definitions
+git -C schema-definitions fetch -q --depth 1 https://github.com/organvm-iv-taxis/schema-definitions.git 2c2b7c8b0e841a4abde82230be88524d43f9b3c2
+git -C schema-definitions checkout -q FETCH_HEAD
+.venv/bin/organvm docs validate \
+  schema-definitions/examples/project-record-v1-example.yaml \
+  --root schema-definitions/examples/project-record-v1-fixture \
+  --schema schema-definitions/schemas/project-record-v1.schema.json
+```
+
+A passing run prints `Valid project record:` and exits 0.
+
 ## Contributing
 
 Contributions to editorial-standards affect the governance rules for all ORGAN-V writing. Changes should be proposed via pull request with a clear rationale for why the standard needs to change.
