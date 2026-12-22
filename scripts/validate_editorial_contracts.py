@@ -5218,10 +5218,11 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
                 )
         for prefix in IDENTITY_LINE_PREFIXES[relative_path]:
             # Any list marker renders as a list item, so compare them all as "- ".
+            # Five or more spaces after a marker make the rest indented code.
             actual_prefixed = [
                 item
                 for item in (
-                    re.sub(r"^(?:[-*+]|\d{1,9}[.)])[ \t]+", "- ", line.strip())
+                    re.sub(r"^(?:[-*+]|\d{1,9}[.)])(?! {5})[ \t]+", "- ", line.strip())
                     for line in lines
                 )
                 if item.startswith(prefix)

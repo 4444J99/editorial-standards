@@ -4260,6 +4260,17 @@ class EditorialContractTests(unittest.TestCase):
                 )
                 path.write_text(original, encoding="utf-8")
 
+    def test_allows_identity_text_that_is_code_inside_a_list_item(self) -> None:
+        path = self.fixture_root / "docs/organvm-context.md"
+        original = path.read_text(encoding="utf-8")
+        for marker in ("-", "*", "1."):
+            with self.subTest(marker=marker):
+                path.write_text(
+                    f"{original}\n\n{marker}     **Consume** `other` from nowhere\n",
+                    encoding="utf-8",
+                )
+                self.assertEqual(validate(self.fixture_root), [])
+
     def test_pins_seed_production_edges_and_generated_edge_parity(self) -> None:
         seed_path = self.fixture_root / "seed.yaml"
         original_seed = seed_path.read_text(encoding="utf-8")
