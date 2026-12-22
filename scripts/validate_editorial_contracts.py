@@ -5217,8 +5217,14 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
                     f"once: {expected_line!r}; found {occurrences}"
                 )
         for prefix in IDENTITY_LINE_PREFIXES[relative_path]:
+            # Any list marker renders as a list item, so compare them all as "- ".
             actual_prefixed = [
-                line.strip() for line in lines if line.strip().startswith(prefix)
+                item
+                for item in (
+                    re.sub(r"^(?:[-*+]|\d{1,9}[.)])[ \t]+", "- ", line.strip())
+                    for line in lines
+                )
+                if item.startswith(prefix)
             ]
             expected_prefixed = [
                 line.strip()
