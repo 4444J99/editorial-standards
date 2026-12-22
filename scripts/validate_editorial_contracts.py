@@ -790,6 +790,7 @@ CANONICAL_MAPPING_IDENTITIES = {
     },
 }
 IDENTITY_URL_TARGETS = {
+    Path("AGENTS.md"): {CANONICAL_REPOSITORY: CANONICAL_ORGANIZATION},
     Path("CHANGELOG.md"): {CANONICAL_REPOSITORY: CANONICAL_ORGANIZATION},
     Path("CLAUDE.md"): {CANONICAL_REPOSITORY: CANONICAL_ORGANIZATION},
     Path("DISCOVERY.md"): {CANONICAL_REPOSITORY: CANONICAL_ORGANIZATION},
@@ -797,6 +798,9 @@ IDENTITY_URL_TARGETS = {
     Path("README.md"): {
         CANONICAL_REPOSITORY: CANONICAL_ORGANIZATION,
         "public-process": PUBLIC_PROCESS_ORGANIZATION,
+    },
+    Path("docs/organvm-context.md"): {
+        CANONICAL_REPOSITORY: CANONICAL_ORGANIZATION,
     },
     Path("ecosystem.yaml"): {CANONICAL_REPOSITORY: CANONICAL_ORGANIZATION},
     Path("schemas/frontmatter-schema.yaml"): {
@@ -5249,7 +5253,7 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
             continue
         if relative_path == Path("docs/organvm-context.md"):
             # The sibling list names a real repository that ends in the old owner.
-            content = content.replace(f"`github-config--{legacy_owner}`", "")
+            content = content.replace(f"`github-config--{legacy_owner}`", "", 1)
         if legacy_owner in content:
             errors.append(
                 f"{relative_path}: stale legacy repository owner {legacy_owner!r}"

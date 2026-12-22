@@ -4271,6 +4271,31 @@ class EditorialContractTests(unittest.TestCase):
                 )
                 self.assertEqual(validate(self.fixture_root), [])
 
+    def test_audits_repository_urls_in_agent_and_context_documents(self) -> None:
+        for relative in ("AGENTS.md", "docs/organvm-context.md"):
+            with self.subTest(relative=relative):
+                path = self.fixture_root / relative
+                original = path.read_text(encoding="utf-8")
+                path.write_text(
+                    f"{original}\n\nhttps://github.com/wrong-org/editorial-standards\n",
+                    encoding="utf-8",
+                )
+                self.assert_contract_error(
+                    f"{relative}: noncanonical GitHub owner"
+                )
+                path.write_text(original, encoding="utf-8")
+
+    def test_exempts_the_legacy_sibling_name_only_once(self) -> None:
+        path = self.fixture_root / "docs/organvm-context.md"
+        original = path.read_text(encoding="utf-8")
+        path.write_text(
+            f"{original}\n\nOwner: `github-config--organvm-v-logos`\n",
+            encoding="utf-8",
+        )
+        self.assert_contract_error(
+            "docs/organvm-context.md: stale legacy repository owner"
+        )
+
     def test_pins_seed_production_edges_and_generated_edge_parity(self) -> None:
         seed_path = self.fixture_root / "seed.yaml"
         original_seed = seed_path.read_text(encoding="utf-8")
