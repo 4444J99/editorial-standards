@@ -4180,6 +4180,40 @@ class EditorialContractTests(unittest.TestCase):
                         self.assert_contract_error("canonical identity line")
                         path.write_text(original, encoding="utf-8")
 
+    def test_checks_identity_in_generated_context_document(self) -> None:
+        path = self.fixture_root / "docs/organvm-context.md"
+        original = path.read_text(encoding="utf-8")
+        mutations = (
+            ("**Org:** `4444J99`", "**Org:** `organvm`"),
+            ("**Repo:** `editorial-standards`", "**Repo:** `other`"),
+            ("**Delivery:** `reference-only`", "**Delivery:** `package`"),
+            (
+                "schema at `2c2b7c8b0e841a4abde82230be88524d43f9b3c2`",
+                "schema at `main`",
+            ),
+            (
+                "project-record-validator at `5a11b04b663dc6936c3c300dd679e1987e8e66e9`",
+                "project-record-validator at `main`",
+            ),
+            ("- **Produces** → `ORGAN-V`: essay-templates\n", ""),
+        )
+        stale_owner = original + "\nOwner: organvm-v-logos\n"
+        path.write_text(stale_owner, encoding="utf-8")
+        self.assert_contract_error(
+            "docs/organvm-context.md: stale legacy repository owner"
+        )
+        path.write_text(original, encoding="utf-8")
+        for current, mutated in mutations:
+            with self.subTest(current=current):
+                self.assertIn(current, original)
+                path.write_text(
+                    original.replace(current, mutated, 1), encoding="utf-8"
+                )
+                self.assert_contract_error(
+                    "docs/organvm-context.md: canonical identity"
+                )
+                path.write_text(original, encoding="utf-8")
+
     def test_pins_seed_production_edges_and_generated_edge_parity(self) -> None:
         seed_path = self.fixture_root / "seed.yaml"
         original_seed = seed_path.read_text(encoding="utf-8")

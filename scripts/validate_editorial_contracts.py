@@ -386,6 +386,21 @@ CANONICAL_IDENTITY_LINES = {
         f"- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema at `{CANONICAL_SCHEMA_MERGE_SHA}`",
         f"- **Consumes** ← `4444J99/organvm-engine`: project-record-validator at `{CANONICAL_VALIDATOR_SHA}`",
     ),
+    # The generated context sits one directory below the root, so its relative
+    # dependency links differ from AGENTS.md; only unlinked lines are pinned here.
+    Path("docs/organvm-context.md"): (
+        "**Org:** `4444J99` | **Repo:** `editorial-standards` | **Delivery:** `reference-only`",
+        "- **Produces** → `ORGAN-V`: editorial-governance",
+        "- **Produces** → `ORGAN-V`: frontmatter-schema",
+        "- **Produces** → `ORGAN-V`: essay-templates",
+        f"- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema at `{CANONICAL_SCHEMA_MERGE_SHA}`",
+        f"- **Consumes** ← `4444J99/organvm-engine`: project-record-validator at `{CANONICAL_VALIDATOR_SHA}`",
+        "This repo participates in the **ORGAN-V (Public Process)** swarm. Delivery: `reference-only`.",
+        *CANONICAL_AGENT_SUBSCRIPTION_LINES,
+        "- **Produce** `editorial-governance` for ORGAN-V",
+        "- **Produce** `frontmatter-schema` for ORGAN-V",
+        "- **Produce** `essay-templates` for ORGAN-V",
+    ),
     Path("ecosystem.yaml"): (
         "repo: editorial-standards",
         "organ: V",
@@ -421,6 +436,14 @@ IDENTITY_LINE_PREFIXES = {
     Path("CLAUDE.md"): ("**Org:**", "- **Produces** → ", "- **Consumes** ← "),
     Path("DISCOVERY.md"): ("# Discovery:",),
     Path("GEMINI.md"): ("**Org:**", "- **Produces** → ", "- **Consumes** ← "),
+    Path("docs/organvm-context.md"): (
+        "**Org:**",
+        "- **Produces** → ",
+        "- **Consumes** ← ",
+        "This repo participates in the ",
+        "- Event: ",
+        "- **Produce** ",
+    ),
     Path("ecosystem.yaml"): ("repo:", "organ:"),
     Path("README.md"): (
         "[![ORGAN-V: Logos]",
@@ -5160,7 +5183,12 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
                     "exact reviewed identity and planning fields"
                 )
 
-    rendered_identity_paths = {Path("AGENTS.md"), Path("CLAUDE.md"), Path("GEMINI.md")}
+    rendered_identity_paths = {
+        Path("AGENTS.md"),
+        Path("CLAUDE.md"),
+        Path("GEMINI.md"),
+        Path("docs/organvm-context.md"),
+    }
     for relative_path, expected_lines in CANONICAL_IDENTITY_LINES.items():
         path = root / relative_path
         try:
@@ -5204,6 +5232,9 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
         except OSError as exc:
             errors.append(f"{relative_path}: cannot audit repository identity: {exc}")
             continue
+        if relative_path == Path("docs/organvm-context.md"):
+            # The sibling list names a real repository that ends in the old owner.
+            content = content.replace(f"`github-config--{legacy_owner}`", "")
         if legacy_owner in content:
             errors.append(
                 f"{relative_path}: stale legacy repository owner {legacy_owner!r}"
