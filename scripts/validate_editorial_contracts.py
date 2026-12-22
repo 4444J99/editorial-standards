@@ -62,15 +62,23 @@ CANONICAL_ORGANIZATION = "4444J99"
 PUBLIC_PROCESS_ORGANIZATION = "organvm-vi-koinonia"
 CANONICAL_REPOSITORY = "editorial-standards"
 CANONICAL_SCHEMA_MERGE_SHA = "2c2b7c8b0e841a4abde82230be88524d43f9b3c2"
+CANONICAL_VALIDATOR_SHA = "5a11b04b663dc6936c3c300dd679e1987e8e66e9"
 CANONICAL_LICENSE_SHA256 = (
     "65bfcf3e7864ed904700d0f80159399d07faf071600c194f0c9152d653012f3d"
 )
 CANONICAL_SCHEMA_DEPENDENCY = {
     "type": "schema",
     "source": "organvm-iv-taxis/schema-definitions",
+    "ref": CANONICAL_SCHEMA_MERGE_SHA,
     "description": (
         "Consumes the canonical project-record and assertion-evidence schemas"
     ),
+}
+CANONICAL_VALIDATOR_DEPENDENCY = {
+    "type": "project-record-validator",
+    "source": "4444J99/organvm-engine",
+    "ref": CANONICAL_VALIDATOR_SHA,
+    "description": "Consumes the project-record validator",
 }
 CANONICAL_SUBSCRIPTIONS = [
     {
@@ -342,34 +350,41 @@ CANONICAL_REGISTRY_ENVELOPE = {
 }
 CANONICAL_IDENTITY_LINES = {
     Path("AGENTS.md"): (
+        "This repo participates in the **ORGAN-V (Public Process)** swarm. Delivery: `reference-only`.",
         *CANONICAL_AGENT_SUBSCRIPTION_LINES,
         "- **Produce** `editorial-governance` for ORGAN-V",
         "- **Produce** `frontmatter-schema` for ORGAN-V",
         "- **Produce** `essay-templates` for ORGAN-V",
         "- **Consume** `schema` from "
         "[`organvm-iv-taxis/schema-definitions`]"
-        "(../../organvm-iv-taxis/schema-definitions/CLAUDE.md)",
+        "(../../organvm-iv-taxis/schema-definitions/CLAUDE.md) "
+        f"at `{CANONICAL_SCHEMA_MERGE_SHA}`",
+        "- **Consume** `project-record-validator` from "
+        "[`4444J99/organvm-engine`](../../4444J99/organvm-engine/CLAUDE.md) "
+        f"at `{CANONICAL_VALIDATOR_SHA}`",
     ),
     Path("CHANGELOG.md"): (
         "[Unreleased]: https://github.com/4444J99/editorial-standards/compare/v0.1.0...HEAD",
         "[0.1.0]: https://github.com/4444J99/editorial-standards/releases/tag/v0.1.0",
     ),
     Path("CLAUDE.md"): (
-        "**Org:** `4444J99` | **Repo:** `editorial-standards`",
+        "**Org:** `4444J99` | **Repo:** `editorial-standards` | **Delivery:** `reference-only`",
         "- **Produces** → `ORGAN-V`: editorial-governance",
         "- **Produces** → `ORGAN-V`: frontmatter-schema",
         "- **Produces** → `ORGAN-V`: essay-templates",
-        "- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema",
+        f"- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema at `{CANONICAL_SCHEMA_MERGE_SHA}`",
+        f"- **Consumes** ← `4444J99/organvm-engine`: project-record-validator at `{CANONICAL_VALIDATOR_SHA}`",
     ),
     Path("DISCOVERY.md"): (
         "# Discovery: 4444J99/editorial-standards",
     ),
     Path("GEMINI.md"): (
-        "**Org:** `4444J99` | **Repo:** `editorial-standards`",
+        "**Org:** `4444J99` | **Repo:** `editorial-standards` | **Delivery:** `reference-only`",
         "- **Produces** → `ORGAN-V`: editorial-governance",
         "- **Produces** → `ORGAN-V`: frontmatter-schema",
         "- **Produces** → `ORGAN-V`: essay-templates",
-        "- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema",
+        f"- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema at `{CANONICAL_SCHEMA_MERGE_SHA}`",
+        f"- **Consumes** ← `4444J99/organvm-engine`: project-record-validator at `{CANONICAL_VALIDATOR_SHA}`",
     ),
     Path("ecosystem.yaml"): (
         "repo: editorial-standards",
@@ -399,7 +414,8 @@ IDENTITY_LINE_PREFIXES = {
     Path("AGENTS.md"): (
         "- Event: ",
         "- **Produce** ",
-        "- **Consume** `schema` from ",
+        "- **Consume** ",
+        "This repo participates in the ",
     ),
     Path("CHANGELOG.md"): ("[Unreleased]:", "[0.1.0]:"),
     Path("CLAUDE.md"): ("**Org:**", "- **Produces** → ", "- **Consumes** ← "),
@@ -734,7 +750,7 @@ CANONICAL_MAPPING_IDENTITIES = {
         "org": CANONICAL_ORGANIZATION,
         "repo": CANONICAL_REPOSITORY,
         "produces": CANONICAL_PRODUCTION_EDGES,
-        "consumes": [CANONICAL_SCHEMA_DEPENDENCY],
+        "consumes": [CANONICAL_SCHEMA_DEPENDENCY, CANONICAL_VALIDATOR_DEPENDENCY],
         "subscriptions": CANONICAL_SUBSCRIPTIONS,
     },
     Path("ecosystem.yaml"): {
@@ -5056,6 +5072,10 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
         if not isinstance(data, dict):
             errors.append(f"{relative_path}: identity document must be a YAML mapping")
             continue
+        if relative_path == Path("seed.yaml"):
+            metadata = data.get("metadata")
+            if not isinstance(metadata, dict) or metadata.get("delivery") != "reference-only":
+                errors.append(f"{relative_path}: expected metadata.delivery=reference-only")
         for field, expected in expected_fields.items():
             actual = data.get(field)
             if actual != expected:

@@ -46,7 +46,13 @@ produces:
 consumes:
   - type: schema
     source: organvm-iv-taxis/schema-definitions
+    ref: 2c2b7c8b0e841a4abde82230be88524d43f9b3c2
     description: "Consumes the canonical project-record and assertion-evidence schemas"
+
+  - type: project-record-validator
+    source: 4444J99/organvm-engine
+    ref: 5a11b04b663dc6936c3c300dd679e1987e8e66e9
+    description: "Consumes the project-record validator"
 
 subscriptions:
   - event: essay.published

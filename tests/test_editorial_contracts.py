@@ -4095,6 +4095,8 @@ class EditorialContractTests(unittest.TestCase):
         seed_path = self.fixture_root / "seed.yaml"
         original_seed = seed_path.read_text(encoding="utf-8")
         seed_mutations = (
+            ("ref: 2c2b7c8b0e841a4abde82230be88524d43f9b3c2", "ref: main"),
+            ("ref: 5a11b04b663dc6936c3c300dd679e1987e8e66e9", "ref: main"),
             (
                 "source: organvm-iv-taxis/schema-definitions",
                 "source: meta-organvm/schema-definitions",
@@ -4104,8 +4106,13 @@ class EditorialContractTests(unittest.TestCase):
                 "consumes:\n"
                 "  - type: schema\n"
                 "    source: organvm-iv-taxis/schema-definitions\n"
+                "    ref: 2c2b7c8b0e841a4abde82230be88524d43f9b3c2\n"
                 '    description: "Consumes the canonical project-record and '
-                'assertion-evidence schemas"\n',
+                'assertion-evidence schemas"\n'
+                "\n  - type: project-record-validator\n"
+                "    source: 4444J99/organvm-engine\n"
+                "    ref: 5a11b04b663dc6936c3c300dd679e1987e8e66e9\n"
+                '    description: "Consumes the project-record validator"\n',
                 "consumes: []\n",
             ),
         )
@@ -4123,15 +4130,15 @@ class EditorialContractTests(unittest.TestCase):
                 "AGENTS.md",
                 "- **Consume** `schema` from "
                 "[`organvm-iv-taxis/schema-definitions`]"
-                "(../../organvm-iv-taxis/schema-definitions/CLAUDE.md)",
+                "(../../organvm-iv-taxis/schema-definitions/CLAUDE.md) at `2c2b7c8b0e841a4abde82230be88524d43f9b3c2`",
             ),
             (
                 "CLAUDE.md",
-                "- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema",
+                "- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema at `2c2b7c8b0e841a4abde82230be88524d43f9b3c2`",
             ),
             (
                 "GEMINI.md",
-                "- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema",
+                "- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema at `2c2b7c8b0e841a4abde82230be88524d43f9b3c2`",
             ),
         )
         for relative_path, canonical in generated_lines:
