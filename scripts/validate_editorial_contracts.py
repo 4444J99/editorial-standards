@@ -360,7 +360,7 @@ CANONICAL_IDENTITY_LINES = {
         "(../../organvm-iv-taxis/schema-definitions/CLAUDE.md) "
         f"at `{CANONICAL_SCHEMA_MERGE_SHA}`",
         "- **Consume** `project-record-validator` from "
-        "[`4444J99/organvm-engine`](../../4444J99/organvm-engine/CLAUDE.md) "
+        "[`4444J99/organvm-engine`](../../meta-organvm/organvm-engine/CLAUDE.md) "
         f"at `{CANONICAL_VALIDATOR_SHA}`",
     ),
     Path("CHANGELOG.md"): (
@@ -387,7 +387,7 @@ CANONICAL_IDENTITY_LINES = {
         f"- **Consumes** ← `4444J99/organvm-engine`: project-record-validator at `{CANONICAL_VALIDATOR_SHA}`",
     ),
     # The generated context sits one directory below the root, so its relative
-    # dependency links differ from AGENTS.md; only unlinked lines are pinned here.
+    # dependency links are one level deeper than those in AGENTS.md.
     Path("docs/organvm-context.md"): (
         "**Org:** `4444J99` | **Repo:** `editorial-standards` | **Delivery:** `reference-only`",
         "- **Produces** → `ORGAN-V`: editorial-governance",
@@ -400,6 +400,13 @@ CANONICAL_IDENTITY_LINES = {
         "- **Produce** `editorial-governance` for ORGAN-V",
         "- **Produce** `frontmatter-schema` for ORGAN-V",
         "- **Produce** `essay-templates` for ORGAN-V",
+        "- **Consume** `schema` from "
+        "[`organvm-iv-taxis/schema-definitions`]"
+        "(../../../organvm-iv-taxis/schema-definitions/CLAUDE.md) "
+        f"at `{CANONICAL_SCHEMA_MERGE_SHA}`",
+        "- **Consume** `project-record-validator` from "
+        "[`4444J99/organvm-engine`](../../../meta-organvm/organvm-engine/CLAUDE.md) "
+        f"at `{CANONICAL_VALIDATOR_SHA}`",
     ),
     Path("ecosystem.yaml"): (
         "repo: editorial-standards",
@@ -443,6 +450,7 @@ IDENTITY_LINE_PREFIXES = {
         "This repo participates in the ",
         "- Event: ",
         "- **Produce** ",
+        "- **Consume** ",
     ),
     Path("ecosystem.yaml"): ("repo:", "organ:"),
     Path("README.md"): (

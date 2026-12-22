@@ -4226,6 +4226,26 @@ class EditorialContractTests(unittest.TestCase):
                 )
                 path.write_text(original, encoding="utf-8")
 
+    def test_pins_dependency_link_depth_and_directory(self) -> None:
+        mutations = (
+            ("docs/organvm-context.md", "(../../../organvm-iv-taxis/", "(../../organvm-iv-taxis/"),
+            ("docs/organvm-context.md", "(../../../meta-organvm/", "(../../meta-organvm/"),
+            ("docs/organvm-context.md", "../meta-organvm/organvm-engine/", "../4444J99/organvm-engine/"),
+            ("AGENTS.md", "../meta-organvm/organvm-engine/", "../4444J99/organvm-engine/"),
+        )
+        for relative_path, current, mutated in mutations:
+            with self.subTest(path=relative_path, mutated=mutated):
+                path = self.fixture_root / relative_path
+                original = path.read_text(encoding="utf-8")
+                self.assertEqual(1, original.count(current))
+                path.write_text(
+                    original.replace(current, mutated, 1), encoding="utf-8"
+                )
+                self.assert_contract_error(
+                    f"{relative_path}: canonical identity line"
+                )
+                path.write_text(original, encoding="utf-8")
+
     def test_pins_seed_production_edges_and_generated_edge_parity(self) -> None:
         seed_path = self.fixture_root / "seed.yaml"
         original_seed = seed_path.read_text(encoding="utf-8")

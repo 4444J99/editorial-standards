@@ -20,7 +20,7 @@
 ### Governance
 - *Standard ORGANVM governance applies*
 
-*Last synced: 2026-12-22T14:45:20Z*
+*Last synced: 2026-12-22T18:45:02Z*
 
 ## Active Handoff Protocol
 
@@ -61,11 +61,11 @@ This repo participates in the **ORGAN-V (Public Process)** swarm. Delivery: `ref
 - **Produce** `essay-templates` for ORGAN-V
 
 ### External Dependencies
-- **Consume** `schema` from [`organvm-iv-taxis/schema-definitions`](../../organvm-iv-taxis/schema-definitions/CLAUDE.md) at `2c2b7c8b0e841a4abde82230be88524d43f9b3c2`
-- **Consume** `project-record-validator` from [`4444J99/organvm-engine`](../../4444J99/organvm-engine/CLAUDE.md) at `5a11b04b663dc6936c3c300dd679e1987e8e66e9`
+- **Consume** `schema` from [`organvm-iv-taxis/schema-definitions`](../../../organvm-iv-taxis/schema-definitions/CLAUDE.md) at `2c2b7c8b0e841a4abde82230be88524d43f9b3c2`
+- **Consume** `project-record-validator` from [`4444J99/organvm-engine`](../../../meta-organvm/organvm-engine/CLAUDE.md) at `5a11b04b663dc6936c3c300dd679e1987e8e66e9`
 
 ### Governance Constraints
 - Adhere to unidirectional flow: I→II→III
 - Never commit secrets or credentials
 
-*Last synced: 2026-12-22T14:45:20Z*
+*Last synced: 2026-12-22T18:45:02Z*
