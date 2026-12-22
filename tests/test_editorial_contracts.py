@@ -4125,6 +4125,18 @@ class EditorialContractTests(unittest.TestCase):
                 self.assert_contract_error("seed.yaml: expected consumes=")
                 seed_path.write_text(original_seed, encoding="utf-8")
 
+        for replacement in ("  delivery: package\n", ""):
+            with self.subTest(seed_delivery=replacement):
+                current = "  delivery: reference-only\n"
+                self.assertIn(current, original_seed)
+                seed_path.write_text(
+                    original_seed.replace(current, replacement, 1), encoding="utf-8"
+                )
+                self.assert_contract_error(
+                    "seed.yaml: expected metadata.delivery=reference-only"
+                )
+                seed_path.write_text(original_seed, encoding="utf-8")
+
         generated_lines = (
             (
                 "AGENTS.md",
