@@ -4260,47 +4260,35 @@ class EditorialContractTests(unittest.TestCase):
                 )
                 path.write_text(original, encoding="utf-8")
 
-    def test_allows_identity_text_that_is_code_inside_a_list_item(self) -> None:
-        path = self.fixture_root / "docs/organvm-context.md"
-        original = path.read_text(encoding="utf-8")
-        for marker in ("-", "*", "1."):
-            with self.subTest(marker=marker):
-                path.write_text(
-                    f"{original}\n\n{marker}     **Consume** `other` from nowhere\n",
-                    encoding="utf-8",
-                )
-                self.assertEqual(validate(self.fixture_root), [])
-
-    def test_allows_identity_text_in_tab_padded_code_inside_a_list_item(self) -> None:
+    def test_rejects_identity_claims_even_when_markdown_renders_code(self) -> None:
         path = self.fixture_root / "docs/organvm-context.md"
         original = path.read_text(encoding="utf-8")
         claim = "**Consume** `other` from nowhere"
-        for lead in (
-            "-\t\t",
-            "-\t    ",
-            "-    \t",
-            "1.  \t",
-            "  - \t",
-            "- \t  ",
-            "- -     ",
-            "> -     ",
+        for added in (
+            f"-     {claim}",
+            f"-\t\t{claim}",
+            f"> -     {claim}",
+            f">     - {claim}",
+            f"> ```\n> - {claim}\n> ```",
+            f"> - item\n>     - {claim}",
         ):
-            with self.subTest(lead=lead):
-                path.write_text(f"{original}\n\n{lead}{claim}\n", encoding="utf-8")
-                self.assertEqual(validate(self.fixture_root), [])
+            with self.subTest(added=added):
+                path.write_text(f"{original}\n\n{added}\n", encoding="utf-8")
+                self.assert_contract_error("canonical identity lines for prefix")
 
-    def test_allows_identity_text_that_is_code_inside_a_blockquote(self) -> None:
+    def test_rejects_identity_claims_split_from_their_marker(self) -> None:
         path = self.fixture_root / "docs/organvm-context.md"
         original = path.read_text(encoding="utf-8")
-        claim = "- **Consume** `other` from nowhere"
-        for lead in (">     ", "> >     ", ">\t\t"):
-            with self.subTest(lead=lead):
-                path.write_text(f"{original}\n\n{lead}{claim}\n", encoding="utf-8")
-                self.assertEqual(validate(self.fixture_root), [])
-        path.write_text(
-            f"{original}\n\n> - item\n>     {claim}\n", encoding="utf-8"
-        )
-        self.assert_contract_error("canonical identity lines for prefix")
+        for added in (
+            "- **Org:** `other`",
+            "Some text\n    **Org:** `other`",
+            "-\n  **Consume** `other` from nowhere",
+            "- **Consume**\n  `other` from nowhere",
+            "- This repo participates in the **ORGAN-I** swarm.",
+        ):
+            with self.subTest(added=added):
+                path.write_text(f"{original}\n\n{added}\n", encoding="utf-8")
+                self.assert_contract_error("canonical identity lines for prefix")
 
     def test_rejects_identity_claims_in_nested_and_quoted_lists(self) -> None:
         path = self.fixture_root / "docs/organvm-context.md"

@@ -2392,29 +2392,6 @@ def _list_item_content(line: str) -> tuple[int, str] | None:
     return marker_columns + padding, content
 
 
-def _rendered_identity_line(line: str) -> str | None:
-    """Return a line as an identity claim reads once rendered, or None for code.
-
-    Blockquote and list containers, however nested, are removed. Any list item,
-    whatever its marker or depth, is written as "- " so it compares as one.
-    """
-    text = line.expandtabs(4).strip()
-    listed = False
-    while True:
-        item = _list_item_content(_strip_blockquote_prefixes(text).lstrip())
-        if item is None:
-            break
-        listed = True
-        content = item[1]
-        # Five or more columns after a marker leave indented code in the item.
-        if content.startswith("    "):
-            return None
-        text = content.strip()
-    if not listed:
-        return _strip_blockquote_prefixes(text).strip()
-    return f"- {text}"
-
-
 def _normalize_list_container_line(
     line: str,
     active_indents: list[int],
@@ -5245,15 +5222,28 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
                     f"once: {expected_line!r}; found {occurrences}"
                 )
         for prefix in IDENTITY_LINE_PREFIXES[relative_path]:
-            actual_prefixed = [
-                item
-                for item in map(_rendered_identity_line, lines)
-                if item is not None and item.startswith(prefix)
-            ]
             expected_prefixed = [
                 line.strip()
                 for line in expected_lines
                 if line.strip().startswith(prefix)
+            ]
+            if relative_path in rendered_identity_paths:
+                # These documents are generator output, so any extra claim is
+                # drift, however Markdown would render it (code included).
+                # Count the claim's text in the raw source, without its list
+                # marker, rather than guess which containers hide it.
+                token = prefix.removeprefix("- ")  # allow-secret (claim text, not a credential)
+                expected_count = sum(line.count(token) for line in expected_lines)
+                actual_count = " ".join(content.split()).count(token)
+                if actual_count != expected_count:
+                    errors.append(
+                        f"{relative_path}: canonical identity lines for prefix "
+                        f"{prefix!r} mismatch: expected {expected_count} "
+                        f"occurrences of {token!r}, found {actual_count}"
+                    )
+                continue
+            actual_prefixed = [
+                line.strip() for line in lines if line.strip().startswith(prefix)
             ]
             if actual_prefixed != expected_prefixed:
                 errors.append(
