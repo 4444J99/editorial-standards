@@ -2550,10 +2550,13 @@ def _claims_identity(line: str, prefix: str) -> bool:
     claim = line.removeprefix("- ")
     if "**" not in prefix:
         return line.startswith(prefix) or claim.startswith(prefix)
-    label = BOLD_MARKUP.sub("", prefix.removeprefix("- "))
+    label = BOLD_MARKUP.sub("", prefix.removeprefix("- ")).rstrip()
+    # A word label must end there; inline code may follow it without a space.
+    boundary = r"(?!\w)" if label[-1].isalnum() else ""
     return (
         BOLD_MARKUP.match(claim) is not None
-        and BOLD_MARKUP.sub("", claim).startswith(label)
+        and re.match(re.escape(label) + boundary, BOLD_MARKUP.sub("", claim))
+        is not None
     )
 
 

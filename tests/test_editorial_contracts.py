@@ -4471,10 +4471,16 @@ class EditorialContractTests(unittest.TestCase):
                         self.assert_contract_error(
                             f"{relative}: canonical identity lines for prefix"
                         )
-            with self.subTest(path=relative, allowed="plain prose"):
-                word = label.rstrip(":")
+            with self.subTest(path=relative, claim="no space after the label"):
                 path.write_text(
-                    f"{original}\n{word} the **schema** as documented.\n",
+                    f"{original}\n<b>{label}</b>`other`\n", encoding="utf-8"
+                )
+                self.assert_contract_error(
+                    f"{relative}: canonical identity lines for prefix"
+                )
+            with self.subTest(path=relative, allowed="plain prose"):
+                path.write_text(
+                    f"{original}\n{label} the **schema** as documented.\n",
                     encoding="utf-8",
                 )
                 self.assertEqual([], validate(self.fixture_root))
