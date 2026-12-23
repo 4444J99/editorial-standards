@@ -2094,7 +2094,7 @@ class EditorialContractTests(unittest.TestCase):
             with self.subTest(mutation=mutated.splitlines()[-1]):
                 lock_path.write_text(mutated, encoding="utf-8")
                 self.assert_contract_error(
-                    "dependency lock must exactly pin the canonical PyYAML artifacts"
+                    "dependency lock must exactly pin the canonical CI artifacts"
                 )
                 lock_path.write_text(original, encoding="utf-8")
 
@@ -4352,10 +4352,10 @@ class EditorialContractTests(unittest.TestCase):
             path = self.fixture_root / relative
             original = path.read_bytes()
             lines = original.split(b"\n")
-            first, last = 0, len(lines) - 1
-            if relative != "docs/organvm-context.md":
-                first = lines.index(b"<!-- ORGANVM:AUTO:START -->")
-                last = lines.index(b"<!-- ORGANVM:AUTO:END -->")
+            before, block, _ = self._owned_span(relative, original.decode("utf-8"))
+            # Markers may share a line with hand-written text.
+            first = before.count("\n")
+            last = first + block.rstrip("\n").count("\n")
             owned = [i for i in range(first, last + 1) if lines[i]]
             for index in owned:
                 for label, changed in (
@@ -4484,6 +4484,82 @@ class EditorialContractTests(unittest.TestCase):
                     encoding="utf-8",
                 )
                 self.assertEqual([], validate(self.fixture_root))
+            path.write_text(original, encoding="utf-8")
+
+    def test_judges_identity_claims_as_rendered(self) -> None:
+        for relative, label, word in (
+            ("AGENTS.md", "Consume", "Consume"),
+            ("CLAUDE.md", "Org:", "Org"),
+            ("GEMINI.md", "Org:", "Org"),
+        ):
+            path = self.fixture_root / relative
+            original = path.read_text(encoding="utf-8")
+            split = f"{label[:2]}*{label[2:]}*"
+            entity = f"&#{ord(label[0])};{label[1:]}"
+            claims = (
+                f"_**{label}**_",
+                f"*__{label}__*",
+                f"<em><strong>{label}</strong></em>",
+                f"<span></span>**{label}**",
+                f"- _**{label}**_",
+                f"**{entity}**",
+                f"**{split}**",
+                f"[**{label}**](https://example.com)",
+                f'<strong title="a>b">{label}</strong>',
+                f'<strong\nclass="x">{label}</strong>',
+                f"<strong>{label}</strong>",
+                f"<p><b>{label}</b></p>",
+            )
+            for claim in claims:
+                with self.subTest(path=relative, rejected=claim):
+                    path.write_text(
+                        f"{original}\n{claim} `other`\n", encoding="utf-8"
+                    )
+                    self.assert_contract_error(
+                        f"{relative}: canonical identity lines for prefix"
+                    )
+            for text in (
+                f"</b>{label} is a field",
+                f"</strong>{word} the schema",
+                f"****{label} is not bold",
+                f"<b></b>{label} is documented",
+                f"**{label} is a field",
+                f"__{label} is a field",
+                f"`**{label}**` is the syntax",
+                f"<!-- **{label}** -->",
+                f"<pre>\n<b>{label}</b>\n</pre>",
+                f"~~~\n**{label}** `other`\n~~~",
+            ):
+                with self.subTest(path=relative, allowed=text):
+                    path.write_text(f"{original}\n{text}\n", encoding="utf-8")
+                    self.assertEqual([], validate(self.fixture_root))
+            path.write_text(original, encoding="utf-8")
+
+    def test_rejects_hand_written_delivery_and_repo_claims(self) -> None:
+        for relative in GENERATED_FILES[:3]:
+            path = self.fixture_root / relative
+            original = path.read_text(encoding="utf-8")
+            for claim in ("**Delivery:** `package`", "**Repo:** `other`"):
+                with self.subTest(path=relative, claim=claim):
+                    path.write_text(f"{original}\n{claim}\n", encoding="utf-8")
+                    self.assert_contract_error(
+                        f"{relative}: canonical identity lines for prefix"
+                    )
+            path.write_text(original, encoding="utf-8")
+
+    def test_allows_notes_on_generator_marker_lines(self) -> None:
+        for relative in GENERATED_FILES[:3]:
+            path = self.fixture_root / relative
+            original = path.read_text(encoding="utf-8")
+            for marker, noted in (
+                ("<!-- ORGANVM:AUTO:START -->", "Note. <!-- ORGANVM:AUTO:START -->"),
+                ("<!-- ORGANVM:AUTO:END -->", "<!-- ORGANVM:AUTO:END --> Note."),
+            ):
+                with self.subTest(path=relative, marker=marker):
+                    path.write_text(
+                        original.replace(marker, noted), encoding="utf-8"
+                    )
+                    self.assertEqual([], self._generated_errors())
             path.write_text(original, encoding="utf-8")
 
     def test_reports_undecodable_generated_files_through_validate(self) -> None:

@@ -10,11 +10,13 @@ import re
 import sys
 from datetime import date
 from html import unescape
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
 import yaml
+from markdown_it import MarkdownIt
 
 from raw_html_contracts import raw_html_anchor_contract_lines
 
@@ -559,11 +561,25 @@ IDENTITY_LINE_PREFIXES = {
         "- **Produce** ",
         "- **Consume** ",
         "This repo participates in the ",
+        "**Delivery:**",
+        "**Repo:**",
     ),
     Path("CHANGELOG.md"): ("[Unreleased]:", "[0.1.0]:"),
-    Path("CLAUDE.md"): ("**Org:**", "- **Produces** → ", "- **Consumes** ← "),
+    Path("CLAUDE.md"): (
+        "**Org:**",
+        "- **Produces** → ",
+        "- **Consumes** ← ",
+        "**Delivery:**",
+        "**Repo:**",
+    ),
     Path("DISCOVERY.md"): ("# Discovery:",),
-    Path("GEMINI.md"): ("**Org:**", "- **Produces** → ", "- **Consumes** ← "),
+    Path("GEMINI.md"): (
+        "**Org:**",
+        "- **Produces** → ",
+        "- **Consumes** ← ",
+        "**Delivery:**",
+        "**Repo:**",
+    ),
     Path("docs/organvm-context.md"): (
         "**Org:**",
         "- **Produces** → ",
@@ -699,6 +715,10 @@ REQUIRED_CI_REQUIREMENTS = """PyYAML==6.0.3 \\
     --hash=sha256:96b533f0e99f6579b3d4d4995707cf36df9100d67e0c8303a0c55b27b5f99bc5 \\
     --hash=sha256:5fcd34e47f6e0b794d17de1b4ff496c00986e1c83f7ab2fb8fcfe9616ff7477b \\
     --hash=sha256:64386e5e707d03a7e172c0701abfb7e10f0fb753ee1d773128192742712a98fd
+markdown-it-py==4.0.0 \\
+    --hash=sha256:87327c59b172c5011896038353a81343b6754500a08cd7a4973bb48c6d578147
+mdurl==0.1.2 \\
+    --hash=sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8
 """
 REQUIRED_CI_INSTALL_COMMAND = (
     "python3 -m pip install --require-hashes --only-binary=:all: "
@@ -2536,28 +2556,99 @@ def _rendered_identity_line(line: str) -> str | None:
     return f"- {text}"
 
 
-BOLD_MARKUP = re.compile(
-    r"\*{2,}|_{2,}|</?(?:strong|b)(?:\s[^<>]*)?>", re.IGNORECASE
-)
+# Files whose bold identity labels are judged as a reader sees them.
+VISIBLE_CLAIM_PATHS = {
+    Path("AGENTS.md"),
+    Path("CLAUDE.md"),
+    Path("GEMINI.md"),
+    Path("docs/organvm-context.md"),
+}
 
 
-def _claims_identity(line: str, prefix: str) -> bool:
-    """Whether a rendered line opens with an identity label.
+class _VisibleLineParser(HTMLParser):
+    """Collect rendered lines and whether each one opens in bold."""
 
-    A bold label is the same claim whether written with asterisks, underscores
-    or HTML, with or without a list marker. Plain prose is not a claim.
+    _BOLD = {"b", "strong"}
+    _HIDDEN = {"pre", "script", "style", "template"}
+    _BREAKS = {
+        "address", "article", "aside", "blockquote", "br", "dd", "details",
+        "div", "dl", "dt", "figure", "footer", "h1", "h2", "h3", "h4", "h5",
+        "h6", "header", "hr", "li", "main", "nav", "ol", "p", "section",
+        "summary", "table", "tr", "ul",
+    }
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.lines: list[tuple[str, bool]] = []
+        self._text = ""
+        self._opens_bold = False
+        self._bold = 0
+        self._hidden = 0
+
+    def _break(self) -> None:
+        text = self._text.strip()
+        if text:
+            self.lines.append((text, self._opens_bold))
+        self._text = ""
+        self._opens_bold = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in self._BOLD:
+            self._bold += 1
+        elif tag in self._HIDDEN:
+            self._hidden += 1
+        if tag in self._BREAKS:
+            self._break()
+        elif tag == "code" and self._text:
+            # Inline code ends a word even when no space precedes it.
+            self._text += " "
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self._BOLD:
+            self._bold = max(self._bold - 1, 0)
+        elif tag in self._HIDDEN:
+            self._hidden = max(self._hidden - 1, 0)
+        if tag in self._BREAKS:
+            self._break()
+
+    def handle_data(self, data: str) -> None:
+        if self._hidden:
+            return
+        for index, part in enumerate(data.split("\n")):
+            if index:
+                self._break()
+            if part.strip() and not self._text.strip():
+                self._opens_bold = self._bold > 0
+            self._text += part
+
+    def close(self) -> None:
+        super().close()
+        self._break()
+
+
+def _visible_lines(content: str) -> list[tuple[str, bool]]:
+    """Render CommonMark and return each visible line outside code blocks."""
+    parser = _VisibleLineParser()
+    parser.feed(MarkdownIt("commonmark").render(content))
+    parser.close()
+    return parser.lines
+
+
+def _visible_claims(content: str, prefix: str) -> list[str]:
+    """Return visible lines that open with the bold label named by ``prefix``.
+
+    Emphasis, HTML, entities and links are resolved by the renderer, so only
+    text a reader sees in bold counts. Plain prose is not a claim.
     """
-    claim = line.removeprefix("- ")
-    if "**" not in prefix:
-        return line.startswith(prefix) or claim.startswith(prefix)
-    label = BOLD_MARKUP.sub("", prefix.removeprefix("- ")).rstrip()
-    # A word label must end there; inline code may follow it without a space.
+    label = prefix.removeprefix("- ").replace("**", "").rstrip()
+    # A word label must end there.
     boundary = r"(?!\w)" if label[-1].isalnum() else ""
-    return (
-        BOLD_MARKUP.match(claim) is not None
-        and re.match(re.escape(label) + boundary, BOLD_MARKUP.sub("", claim))
-        is not None
-    )
+    pattern = re.escape(label) + boundary
+    return [
+        text
+        for text, opens_bold in _visible_lines(content)
+        if opens_bold and re.match(pattern, text.removeprefix("- "))
+    ]
 
 
 def _normalize_list_container_line(
@@ -5399,11 +5490,24 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
                 if relative_path in rendered_identity_paths
                 else (line.strip() for line in lines)
             )
-            actual_prefixed = [
-                item
-                for item in candidates
-                if item is not None and _claims_identity(item, prefix)
-            ]
+            if relative_path in VISIBLE_CLAIM_PATHS and "**" in prefix:
+                # Compare what a reader sees, not how the source spells it.
+                actual_prefixed = _visible_claims(content, prefix)
+                expected_prefixed = [
+                    claim
+                    for line in expected_prefixed
+                    for claim in _visible_claims(line, prefix)
+                ]
+            else:
+                actual_prefixed = [
+                    item
+                    for item in candidates
+                    if item is not None
+                    and (
+                        item.startswith(prefix)
+                        or item.removeprefix("- ").startswith(prefix)
+                    )
+                ]
             if actual_prefixed != expected_prefixed:
                 errors.append(
                     f"{relative_path}: canonical identity lines for prefix "
@@ -5521,7 +5625,7 @@ def validate(root: Path) -> list[str]:
         if requirements != REQUIRED_CI_REQUIREMENTS:
             errors.append(
                 "requirements-ci.txt: dependency lock must exactly pin the "
-                "canonical PyYAML artifacts"
+                "canonical CI artifacts"
             )
 
     _validate_schema_inventory(root, errors)

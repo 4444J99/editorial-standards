@@ -300,7 +300,7 @@ Beyond ORGAN-V, editorial-standards influences how documentation is written acro
 
 ### Prerequisites
 
-Python 3.12 and PyYAML are required to run the repository's validation gate.
+Python 3.12, PyYAML and markdown-it-py are required to run the repository's validation gate.
 The governed content remains Markdown and YAML; the executable contract and its
 adversarial regressions are Python.
 
