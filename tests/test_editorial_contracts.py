@@ -4289,6 +4289,19 @@ class EditorialContractTests(unittest.TestCase):
                 path.write_text(f"{original}\n\n{lead}{claim}\n", encoding="utf-8")
                 self.assertEqual(validate(self.fixture_root), [])
 
+    def test_allows_identity_text_that_is_code_inside_a_blockquote(self) -> None:
+        path = self.fixture_root / "docs/organvm-context.md"
+        original = path.read_text(encoding="utf-8")
+        claim = "- **Consume** `other` from nowhere"
+        for lead in (">     ", "> >     ", ">\t\t"):
+            with self.subTest(lead=lead):
+                path.write_text(f"{original}\n\n{lead}{claim}\n", encoding="utf-8")
+                self.assertEqual(validate(self.fixture_root), [])
+        path.write_text(
+            f"{original}\n\n> - item\n>     {claim}\n", encoding="utf-8"
+        )
+        self.assert_contract_error("canonical identity lines for prefix")
+
     def test_rejects_identity_claims_in_nested_and_quoted_lists(self) -> None:
         path = self.fixture_root / "docs/organvm-context.md"
         original = path.read_text(encoding="utf-8")

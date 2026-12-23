@@ -3460,7 +3460,8 @@ def _markdown_contract_view(
             fenced_blocks.append((current_h2, "raw-html", line.strip()))
 
         stripped = line.lstrip()
-        if _is_indented_code_line(line) and (
+        # Measure inside any blockquote, where quoted code keeps its indent.
+        if _is_indented_code_line(container_line) and (
             not in_list_container
             or _is_indented_code_line(list_adjusted_line)
         ):
