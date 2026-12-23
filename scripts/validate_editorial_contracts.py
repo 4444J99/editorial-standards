@@ -3437,8 +3437,7 @@ def _markdown_contract_view(
             fenced_blocks.append((current_h2, "raw-html", line.strip()))
 
         stripped = line.lstrip()
-        # Measure inside any blockquote, where quoted code keeps its indent.
-        if _is_indented_code_line(container_line) and (
+        if _is_indented_code_line(line) and (
             not in_list_container
             or _is_indented_code_line(list_adjusted_line)
         ):
@@ -5232,14 +5231,27 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
                 # drift, however Markdown would render it (code included).
                 # Count the claim's text in the raw source, without its list
                 # marker, rather than guess which containers hide it.
-                token = prefix.removeprefix("- ")  # allow-secret (claim text, not a credential)
-                expected_count = sum(line.count(token) for line in expected_lines)
-                actual_count = " ".join(content.split()).count(token)
+                claim_text = prefix.removeprefix("- ")
+                expected_count = sum(
+                    line.count(claim_text) for line in expected_lines
+                )
+                # A comment or a quote marker can split a claim in the source
+                # that renders whole, so count with those removed as well.
+                unsplit = "\n".join(
+                    _strip_blockquote_prefixes(line)
+                    for line in re.sub(
+                        r"<!--.*?-->", "", content, flags=re.DOTALL
+                    ).split("\n")
+                )
+                actual_count = max(
+                    " ".join(text.split()).count(claim_text)
+                    for text in (content, unsplit)
+                )
                 if actual_count != expected_count:
                     errors.append(
                         f"{relative_path}: canonical identity lines for prefix "
                         f"{prefix!r} mismatch: expected {expected_count} "
-                        f"occurrences of {token!r}, found {actual_count}"
+                        f"occurrences of {claim_text!r}, found {actual_count}"
                     )
                 continue
             actual_prefixed = [

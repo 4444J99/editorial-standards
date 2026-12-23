@@ -4285,6 +4285,9 @@ class EditorialContractTests(unittest.TestCase):
             "-\n  **Consume** `other` from nowhere",
             "- **Consume**\n  `other` from nowhere",
             "- This repo participates in the **ORGAN-I** swarm.",
+            "- **Consume**<!-- --> `other` from nowhere",
+            "- **Org<!-- -->:** `other`",
+            "> This repo participates\n> in the **ORGAN-I** swarm.",
         ):
             with self.subTest(added=added):
                 path.write_text(f"{original}\n\n{added}\n", encoding="utf-8")
