@@ -4535,11 +4535,15 @@ class EditorialContractTests(unittest.TestCase):
                     self.assertEqual([], validate(self.fixture_root))
             path.write_text(original, encoding="utf-8")
 
-    def test_rejects_hand_written_delivery_and_repo_claims(self) -> None:
+    def test_rejects_hand_written_owner_delivery_and_repo_claims(self) -> None:
         for relative in GENERATED_FILES[:3]:
             path = self.fixture_root / relative
             original = path.read_text(encoding="utf-8")
-            for claim in ("**Delivery:** `package`", "**Repo:** `other`"):
+            for claim in (
+                "**Org:** `other-owner`",
+                "**Delivery:** `package`",
+                "**Repo:** `other`",
+            ):
                 with self.subTest(path=relative, claim=claim):
                     path.write_text(f"{original}\n{claim}\n", encoding="utf-8")
                     self.assert_contract_error(
