@@ -2392,6 +2392,29 @@ def _list_item_content(line: str) -> tuple[int, str] | None:
     return marker_columns + padding, content
 
 
+def _rendered_identity_line(line: str) -> str | None:
+    """Return a line as an identity claim reads once rendered, or None for code.
+
+    Blockquote and list containers, however nested, are removed. Any list item,
+    whatever its marker or depth, is written as "- " so it compares as one.
+    """
+    text = line.expandtabs(4).strip()
+    listed = False
+    while True:
+        item = _list_item_content(_strip_blockquote_prefixes(text).lstrip())
+        if item is None:
+            break
+        listed = True
+        content = item[1]
+        # Five or more columns after a marker leave indented code in the item.
+        if content.startswith("    "):
+            return None
+        text = content.strip()
+    if not listed:
+        return _strip_blockquote_prefixes(text).strip()
+    return f"- {text}"
+
+
 def _normalize_list_container_line(
     line: str,
     active_indents: list[int],
@@ -5221,15 +5244,10 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
                     f"once: {expected_line!r}; found {occurrences}"
                 )
         for prefix in IDENTITY_LINE_PREFIXES[relative_path]:
-            # Any list marker renders as a list item, so compare them all as "- ".
-            # Five or more spaces after a marker make the rest indented code.
             actual_prefixed = [
                 item
-                for item in (
-                    re.sub(r"^(?:[-*+]|\d{1,9}[.)])(?! {5})[ \t]+", "- ", line.strip())
-                    for line in lines
-                )
-                if item.startswith(prefix)
+                for item in map(_rendered_identity_line, lines)
+                if item is not None and item.startswith(prefix)
             ]
             expected_prefixed = [
                 line.strip()

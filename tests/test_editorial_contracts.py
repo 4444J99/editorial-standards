@@ -4271,6 +4271,41 @@ class EditorialContractTests(unittest.TestCase):
                 )
                 self.assertEqual(validate(self.fixture_root), [])
 
+    def test_allows_identity_text_in_tab_padded_code_inside_a_list_item(self) -> None:
+        path = self.fixture_root / "docs/organvm-context.md"
+        original = path.read_text(encoding="utf-8")
+        claim = "**Consume** `other` from nowhere"
+        for lead in (
+            "-\t\t",
+            "-\t    ",
+            "-    \t",
+            "1.  \t",
+            "  - \t",
+            "- \t  ",
+            "- -     ",
+            "> -     ",
+        ):
+            with self.subTest(lead=lead):
+                path.write_text(f"{original}\n\n{lead}{claim}\n", encoding="utf-8")
+                self.assertEqual(validate(self.fixture_root), [])
+
+    def test_rejects_identity_claims_in_nested_and_quoted_lists(self) -> None:
+        path = self.fixture_root / "docs/organvm-context.md"
+        original = path.read_text(encoding="utf-8")
+        claim = "**Consume** `other` from nowhere"
+        for lead in (
+            "- - ",
+            "1. * ",
+            "> - ",
+            "> > + ",
+            "- > - ",
+            "- item\n    - ",
+            "-\t",
+        ):
+            with self.subTest(lead=lead):
+                path.write_text(f"{original}\n\n{lead}{claim}\n", encoding="utf-8")
+                self.assert_contract_error("canonical identity lines for prefix")
+
     def test_audits_repository_urls_in_agent_and_context_documents(self) -> None:
         for relative in ("AGENTS.md", "docs/organvm-context.md"):
             with self.subTest(relative=relative):
