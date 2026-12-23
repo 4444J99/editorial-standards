@@ -2536,6 +2536,27 @@ def _rendered_identity_line(line: str) -> str | None:
     return f"- {text}"
 
 
+BOLD_MARKUP = re.compile(
+    r"\*{2,}|_{2,}|</?(?:strong|b)(?:\s[^<>]*)?>", re.IGNORECASE
+)
+
+
+def _claims_identity(line: str, prefix: str) -> bool:
+    """Whether a rendered line opens with an identity label.
+
+    A bold label is the same claim whether written with asterisks, underscores
+    or HTML, with or without a list marker. Plain prose is not a claim.
+    """
+    claim = line.removeprefix("- ")
+    if "**" not in prefix:
+        return line.startswith(prefix) or claim.startswith(prefix)
+    label = BOLD_MARKUP.sub("", prefix.removeprefix("- "))
+    return (
+        BOLD_MARKUP.match(claim) is not None
+        and BOLD_MARKUP.sub("", claim).startswith(label)
+    )
+
+
 def _normalize_list_container_line(
     line: str,
     active_indents: list[int],
@@ -5378,12 +5399,7 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
             actual_prefixed = [
                 item
                 for item in candidates
-                if item is not None
-                and (
-                    item.startswith(prefix)
-                    # A claim written as a list item is still the same claim.
-                    or item.removeprefix("- ").startswith(prefix)
-                )
+                if item is not None and _claims_identity(item, prefix)
             ]
             if actual_prefixed != expected_prefixed:
                 errors.append(

@@ -14,3 +14,5 @@ Generated system context is in `docs/organvm-context.md`. Read it when you need 
 If it has a Session Review Protocol, follow that before ending a session that changed files.
 It is refreshed by `organvm context sync --write`. *Last synced: 2026-12-23T03:04:18Z*
 <!-- ORGANVM:AUTO:END -->
+
+Never commit session transcripts.

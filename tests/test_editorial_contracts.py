@@ -4331,6 +4331,22 @@ class EditorialContractTests(unittest.TestCase):
         _validate_generated_context(self.fixture_root, errors)
         return errors
 
+    @staticmethod
+    def _owned_span(relative: str, content: str) -> tuple[str, str, str]:
+        """Split a generated file into text before, inside and after its block."""
+        if relative == "docs/organvm-context.md":
+            return "", content, ""
+        start = content.index("<!-- ORGANVM:AUTO:START -->")
+        end_marker = "<!-- ORGANVM:AUTO:END -->"
+        end = content.index(end_marker) + len(end_marker)
+        return content[:start], content[start:end], content[end:]
+
+    def _with_hand_written_prefix(self, relative: str, content: str) -> str:
+        """Add a permitted note that looks like generated text, where allowed."""
+        if relative == "docs/organvm-context.md":
+            return content
+        return f"Hand-written note. Last synced: 2000-01-01T00:00:00Z\n\n{content}"
+
     def test_rejects_drift_in_every_generated_line(self) -> None:
         for relative in GENERATED_FILES:
             path = self.fixture_root / relative
@@ -4359,19 +4375,19 @@ class EditorialContractTests(unittest.TestCase):
         for relative in GENERATED_FILES:
             path = self.fixture_root / relative
             original = path.read_text(encoding="utf-8")
-            stamps = re.findall(r"Last synced: ([0-9T:-]+Z)", original)
+            before, owned, after = self._owned_span(
+                relative, self._with_hand_written_prefix(relative, original)
+            )
+            stamps = re.findall(r"Last synced: ([0-9T:-]+Z)", owned)
             self.assertTrue(stamps)
             with self.subTest(path=relative, timestamp="valid"):
-                path.write_text(
-                    original.replace(stamps[0], "2030-01-02T03:04:05Z"),
-                    encoding="utf-8",
-                )
+                changed = owned.replace(stamps[0], "2030-01-02T03:04:05Z")
+                path.write_text(before + changed + after, encoding="utf-8")
                 self.assertEqual([], validate(self.fixture_root))
             for bad in ("", "yesterday", "2030-01-02", "{timestamp}"):
                 with self.subTest(path=relative, timestamp=bad):
-                    path.write_text(
-                        original.replace(stamps[0], bad, 1), encoding="utf-8"
-                    )
+                    changed = owned.replace(stamps[0], bad, 1)
+                    path.write_text(before + changed + after, encoding="utf-8")
                     self.assertTrue(self._generated_errors())
             path.write_text(original, encoding="utf-8")
 
@@ -4379,14 +4395,23 @@ class EditorialContractTests(unittest.TestCase):
         for relative in GENERATED_FILES:
             path = self.fixture_root / relative
             original = path.read_bytes()
+            before, owned, after = (
+                part.encode("utf-8")
+                for part in self._owned_span(
+                    relative,
+                    self._with_hand_written_prefix(
+                        relative, original.decode("utf-8")
+                    ),
+                )
+            )
             for label, changed in (
-                ("crlf", original.replace(b"\n", b"\r\n")),
-                ("trailing space", original.replace(b"\n", b" \n", 2)),
-                ("comment", original.replace(b"\n", b"\n<!-- note -->\n", 1)),
-                ("not utf-8", original + b"\xff"),
+                ("crlf", owned.replace(b"\n", b"\r\n")),
+                ("trailing space", owned.replace(b"\n", b" \n", 2)),
+                ("comment", owned.replace(b"\n", b"\n<!-- note -->\n", 1)),
+                ("not utf-8", owned + b"\xff"),
             ):
                 with self.subTest(path=relative, change=label):
-                    path.write_bytes(changed)
+                    path.write_bytes(before + changed + after)
                     self.assertTrue(self._generated_errors())
             path.write_bytes(original)
 
@@ -4416,13 +4441,43 @@ class EditorialContractTests(unittest.TestCase):
             path = self.fixture_root / relative
             original = path.read_text(encoding="utf-8")
             for lead in ("* ", "+ ", "1. ", "> ", "> - "):
-                if relative == "AGENTS.md" and lead == "> ":
-                    continue
                 with self.subTest(path=relative, lead=lead):
                     path.write_text(f"{original}\n{lead}{claim}\n", encoding="utf-8")
                     self.assert_contract_error(
                         f"{relative}: canonical identity lines for prefix"
                     )
+            path.write_text(original, encoding="utf-8")
+
+    def test_rejects_claims_however_the_label_is_emphasized(self) -> None:
+        for relative, label in (
+            ("AGENTS.md", "Consume"),
+            ("CLAUDE.md", "Org:"),
+            ("GEMINI.md", "Org:"),
+        ):
+            path = self.fixture_root / relative
+            original = path.read_text(encoding="utf-8")
+            for bold in (
+                f"<strong>{label}</strong>",
+                f'<B class="x">{label}</B>',
+                f"__{label}__",
+                f"***{label}***",
+                f"**{label.rstrip(':')}**{':' if label.endswith(':') else ''}",
+            ):
+                for lead in ("", "- ", "> "):
+                    with self.subTest(path=relative, claim=lead + bold):
+                        path.write_text(
+                            f"{original}\n{lead}{bold} `other`\n", encoding="utf-8"
+                        )
+                        self.assert_contract_error(
+                            f"{relative}: canonical identity lines for prefix"
+                        )
+            with self.subTest(path=relative, allowed="plain prose"):
+                word = label.rstrip(":")
+                path.write_text(
+                    f"{original}\n{word} the **schema** as documented.\n",
+                    encoding="utf-8",
+                )
+                self.assertEqual([], validate(self.fixture_root))
             path.write_text(original, encoding="utf-8")
 
     def test_reports_undecodable_generated_files_through_validate(self) -> None:
