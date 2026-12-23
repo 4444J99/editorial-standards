@@ -432,6 +432,127 @@ CANONICAL_IDENTITY_LINES = {
         '      "repo": "4444J99/editorial-standards",',
     ),
 }
+# Exact output of `organvm context sync --write` at organvm-engine 686746e5.
+# Only the sync timestamps may vary; regenerate these together with the files.
+GENERATED_BLOCK_START = "<!-- ORGANVM:AUTO:START -->"
+GENERATED_BLOCK_END = "<!-- ORGANVM:AUTO:END -->"
+GENERATED_TIMESTAMP_SLOT = "{timestamp}"
+GENERATED_TIMESTAMP_PATTERN = (
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"
+)
+GENERATED_AGENTS_BLOCK = """<!-- ORGANVM:AUTO:START -->
+This repo participates in the **ORGAN-V (Public Process)** swarm. Delivery: `reference-only`.
+
+### Active Subscriptions
+- Event: `essay.published` → Action: Validate published essay against quality rubric
+
+### Production Responsibilities
+- **Produce** `editorial-governance` for ORGAN-V
+- **Produce** `frontmatter-schema` for ORGAN-V
+- **Produce** `essay-templates` for ORGAN-V
+
+### External Dependencies
+- **Consume** `schema` from [`organvm-iv-taxis/schema-definitions`](../../organvm-iv-taxis/schema-definitions/CLAUDE.md) at `2c2b7c8b0e841a4abde82230be88524d43f9b3c2`
+- **Consume** `project-record-validator` from [`4444J99/organvm-engine`](../../meta-organvm/organvm-engine/CLAUDE.md) at `5a11b04b663dc6936c3c300dd679e1987e8e66e9`
+
+If `.conductor/active-handoff.md` exists, read it before any work.
+Generated system context is in `docs/organvm-context.md`. Read it when you need it.
+If it has a Session Review Protocol, follow that before ending a session that changed files.
+It is refreshed by `organvm context sync --write`. *Last synced: {timestamp}*
+<!-- ORGANVM:AUTO:END -->"""
+GENERATED_ASSISTANT_BLOCK = """<!-- ORGANVM:AUTO:START -->
+**Organ:** ORGAN-V (Public Process) | **Tier:** standard | **Status:** PUBLIC_PROCESS
+**Org:** `4444J99` | **Repo:** `editorial-standards` | **Delivery:** `reference-only`
+
+### Edges
+- **Produces** → `ORGAN-V`: editorial-governance
+- **Produces** → `ORGAN-V`: frontmatter-schema
+- **Produces** → `ORGAN-V`: essay-templates
+- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema at `2c2b7c8b0e841a4abde82230be88524d43f9b3c2`
+- **Consumes** ← `4444J99/organvm-engine`: project-record-validator at `5a11b04b663dc6936c3c300dd679e1987e8e66e9`
+
+If `.conductor/active-handoff.md` exists, read it before any work.
+Generated system context is in `docs/organvm-context.md`. Read it when you need it.
+If it has a Session Review Protocol, follow that before ending a session that changed files.
+It is refreshed by `organvm context sync --write`. *Last synced: {timestamp}*
+<!-- ORGANVM:AUTO:END -->"""
+GENERATED_CONTEXT_DOCUMENT = """<!-- GENERATED FILE: written by `organvm context sync --write`. Do not edit; changes are overwritten. -->
+
+# ORGANVM system context: editorial-standards
+
+## System Context (auto-generated — do not edit)
+
+**Organ:** ORGAN-V (Public Process) | **Tier:** standard | **Status:** PUBLIC_PROCESS
+**Org:** `4444J99` | **Repo:** `editorial-standards` | **Delivery:** `reference-only`
+
+### Edges
+- **Produces** → `ORGAN-V`: editorial-governance
+- **Produces** → `ORGAN-V`: frontmatter-schema
+- **Produces** → `ORGAN-V`: essay-templates
+- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema at `2c2b7c8b0e841a4abde82230be88524d43f9b3c2`
+- **Consumes** ← `4444J99/organvm-engine`: project-record-validator at `5a11b04b663dc6936c3c300dd679e1987e8e66e9`
+
+### Siblings in Public Process
+`public-process`, `github-config--organvm-v-logos`, `analytics-engine`, `essay-pipeline`, `reading-observatory`
+
+### Governance
+- *Standard ORGANVM governance applies*
+
+*Last synced: {timestamp}*
+
+## Active Handoff Protocol
+
+If `.conductor/active-handoff.md` exists, **READ IT FIRST** before doing any work.
+It contains constraints, locked files, conventions, and completed work from the
+originating agent. You MUST honor all constraints listed there.
+
+Handoff files should include metadata at the top:
+- `created_at`: UTC ISO-8601 timestamp
+- `expires_at`: UTC ISO-8601 timestamp, normally within 48h of creation
+
+If the handoff says "CROSS-VERIFICATION REQUIRED", your self-assessment will
+NOT be trusted. A different agent will verify your output against these constraints.
+
+## Session Review Protocol
+
+At the end of each session that produces or modifies files:
+1. Run `organvm session review <id>` with this session's own ID to get its summary (`--latest` may pick another agent's session)
+2. Check for unimplemented plans: `organvm session plans --project .`
+3. Export significant sessions: `organvm session export <id> --slug <slug>`
+4. Run `organvm prompts distill --dry-run` to detect uncovered operational patterns
+
+Transcripts are on-demand (never committed):
+- `organvm session transcript <id>` — conversation summary
+- `organvm session transcript <id> --unabridged` — full audit trail
+- `organvm session prompts <id>` — human prompts only
+
+## Agent Context (auto-generated — do not edit)
+
+This repo participates in the **ORGAN-V (Public Process)** swarm. Delivery: `reference-only`.
+
+### Active Subscriptions
+- Event: `essay.published` → Action: Validate published essay against quality rubric
+
+### Production Responsibilities
+- **Produce** `editorial-governance` for ORGAN-V
+- **Produce** `frontmatter-schema` for ORGAN-V
+- **Produce** `essay-templates` for ORGAN-V
+
+### External Dependencies
+- **Consume** `schema` from [`organvm-iv-taxis/schema-definitions`](../../../organvm-iv-taxis/schema-definitions/CLAUDE.md) at `2c2b7c8b0e841a4abde82230be88524d43f9b3c2`
+- **Consume** `project-record-validator` from [`4444J99/organvm-engine`](../../../meta-organvm/organvm-engine/CLAUDE.md) at `5a11b04b663dc6936c3c300dd679e1987e8e66e9`
+
+### Governance Constraints
+- Adhere to unidirectional flow: I→II→III
+- Never commit secrets or credentials
+
+*Last synced: {timestamp}*
+"""
+GENERATED_BLOCKS = {
+    Path("AGENTS.md"): GENERATED_AGENTS_BLOCK,
+    Path("CLAUDE.md"): GENERATED_ASSISTANT_BLOCK,
+    Path("GEMINI.md"): GENERATED_ASSISTANT_BLOCK,
+}
 IDENTITY_LINE_PREFIXES = {
     Path("AGENTS.md"): (
         "- Event: ",
@@ -5226,34 +5347,6 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
                 for line in expected_lines
                 if line.strip().startswith(prefix)
             ]
-            if relative_path in rendered_identity_paths:
-                # These documents are generator output, so any extra claim is
-                # drift, however Markdown would render it (code included).
-                # Count the claim's text in the raw source, without its list
-                # marker, rather than guess which containers hide it.
-                claim_text = prefix.removeprefix("- ")
-                expected_count = sum(
-                    line.count(claim_text) for line in expected_lines
-                )
-                # A comment or a quote marker can split a claim in the source
-                # that renders whole, so count with those removed as well.
-                unsplit = "\n".join(
-                    _strip_blockquote_prefixes(line)
-                    for line in re.sub(
-                        r"<!--.*?-->", "", content, flags=re.DOTALL
-                    ).split("\n")
-                )
-                actual_count = max(
-                    " ".join(text.split()).count(claim_text)
-                    for text in (content, unsplit)
-                )
-                if actual_count != expected_count:
-                    errors.append(
-                        f"{relative_path}: canonical identity lines for prefix "
-                        f"{prefix!r} mismatch: expected {expected_count} "
-                        f"occurrences of {claim_text!r}, found {actual_count}"
-                    )
-                continue
             actual_prefixed = [
                 line.strip() for line in lines if line.strip().startswith(prefix)
             ]
@@ -5303,6 +5396,48 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
                     f"{repository!r}: expected={expected_owner!r}, "
                     f"actual={actual_owner!r}"
                 )
+
+
+def _matches_generated_snapshot(text: str, snapshot: str) -> bool:
+    """Compare generator output exactly, letting only its sync timestamps vary."""
+    pattern = GENERATED_TIMESTAMP_PATTERN.join(
+        map(re.escape, snapshot.split(GENERATED_TIMESTAMP_SLOT))
+    )
+    return re.fullmatch(pattern, text) is not None
+
+
+def _validate_generated_context(root: Path, errors: list[str]) -> None:
+    """Pin every generator-owned byte; hand-written text outside markers is free."""
+    context_path = Path("docs/organvm-context.md")
+    for relative_path in (*GENERATED_BLOCKS, context_path):
+        try:
+            # Read bytes so that line-ending drift is not normalized away.
+            content = (root / relative_path).read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            errors.append(f"{relative_path}: cannot audit generated context: {exc}")
+            continue
+        if relative_path == context_path:
+            owned, snapshot = content, GENERATED_CONTEXT_DOCUMENT
+        else:
+            start = content.find(GENERATED_BLOCK_START)
+            end = content.find(GENERATED_BLOCK_END)
+            if (
+                content.count(GENERATED_BLOCK_START) != 1
+                or content.count(GENERATED_BLOCK_END) != 1
+                or end < start
+            ):
+                errors.append(
+                    f"{relative_path}: expected exactly one ordered "
+                    "ORGANVM:AUTO block"
+                )
+                continue
+            owned = content[start : end + len(GENERATED_BLOCK_END)]
+            snapshot = GENERATED_BLOCKS[relative_path]
+        if not _matches_generated_snapshot(owned, snapshot):
+            errors.append(
+                f"{relative_path}: generated context differs from the accepted "
+                "generator snapshot"
+            )
 
 
 def validate(root: Path) -> list[str]:
@@ -5526,6 +5661,7 @@ def validate(root: Path) -> list[str]:
     _validate_log_template(root, errors)
     _validate_readme(root, required_map, optional_map, errors)
     _validate_repository_identity(root, errors)
+    _validate_generated_context(root, errors)
 
     for relative_path in sorted(READER_MODE_TEMPLATES):
         path = root / relative_path

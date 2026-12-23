@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -18,7 +19,16 @@ from validate_editorial_contracts import (  # noqa: E402
     _markdown_label_end_map,
     _markdown_reference_label,
     _strip_html_comments_from_line,
+    _validate_generated_context,
     validate,
+)
+
+
+GENERATED_FILES = (
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+    "docs/organvm-context.md",
 )
 
 
@@ -4256,7 +4266,7 @@ class EditorialContractTests(unittest.TestCase):
                     encoding="utf-8",
                 )
                 self.assert_contract_error(
-                    "docs/organvm-context.md: canonical identity lines for prefix"
+                    "docs/organvm-context.md: generated context differs from the accepted generator snapshot"
                 )
                 path.write_text(original, encoding="utf-8")
 
@@ -4274,7 +4284,9 @@ class EditorialContractTests(unittest.TestCase):
         ):
             with self.subTest(added=added):
                 path.write_text(f"{original}\n\n{added}\n", encoding="utf-8")
-                self.assert_contract_error("canonical identity lines for prefix")
+                self.assert_contract_error(
+                    "docs/organvm-context.md: generated context differs from the accepted generator snapshot"
+                )
 
     def test_rejects_identity_claims_split_from_their_marker(self) -> None:
         path = self.fixture_root / "docs/organvm-context.md"
@@ -4291,7 +4303,9 @@ class EditorialContractTests(unittest.TestCase):
         ):
             with self.subTest(added=added):
                 path.write_text(f"{original}\n\n{added}\n", encoding="utf-8")
-                self.assert_contract_error("canonical identity lines for prefix")
+                self.assert_contract_error(
+                    "docs/organvm-context.md: generated context differs from the accepted generator snapshot"
+                )
 
     def test_rejects_identity_claims_in_nested_and_quoted_lists(self) -> None:
         path = self.fixture_root / "docs/organvm-context.md"
@@ -4308,7 +4322,119 @@ class EditorialContractTests(unittest.TestCase):
         ):
             with self.subTest(lead=lead):
                 path.write_text(f"{original}\n\n{lead}{claim}\n", encoding="utf-8")
-                self.assert_contract_error("canonical identity lines for prefix")
+                self.assert_contract_error(
+                    "docs/organvm-context.md: generated context differs from the accepted generator snapshot"
+                )
+
+    def _generated_errors(self) -> list[str]:
+        errors: list[str] = []
+        _validate_generated_context(self.fixture_root, errors)
+        return errors
+
+    def test_rejects_drift_in_every_generated_line(self) -> None:
+        for relative in GENERATED_FILES:
+            path = self.fixture_root / relative
+            original = path.read_bytes()
+            lines = original.split(b"\n")
+            owned = [i for i, line in enumerate(lines) if line]
+            for index in owned:
+                for label, changed in (
+                    ("edited", [*lines[:index], lines[index] + b" x", *lines[index + 1:]]),
+                    ("deleted", [*lines[:index], *lines[index + 1:]]),
+                ):
+                    # Text appended after the end marker is hand-written.
+                    if label == "edited" and lines[index].endswith(b"AUTO:END -->"):
+                        continue
+                    with self.subTest(path=relative, line=index, change=label):
+                        path.write_bytes(b"\n".join(changed))
+                        self.assertTrue(self._generated_errors())
+            path.write_bytes(original)
+            self.assertEqual([], self._generated_errors())
+
+    def test_allows_only_valid_timestamps_to_vary(self) -> None:
+        for relative in GENERATED_FILES:
+            path = self.fixture_root / relative
+            original = path.read_text(encoding="utf-8")
+            stamps = re.findall(r"Last synced: ([0-9T:-]+Z)", original)
+            self.assertTrue(stamps)
+            with self.subTest(path=relative, timestamp="valid"):
+                path.write_text(
+                    original.replace(stamps[0], "2030-01-02T03:04:05Z"),
+                    encoding="utf-8",
+                )
+                self.assertEqual([], validate(self.fixture_root))
+            for bad in ("", "yesterday", "2030-01-02", "{timestamp}"):
+                with self.subTest(path=relative, timestamp=bad):
+                    path.write_text(
+                        original.replace(stamps[0], bad, 1), encoding="utf-8"
+                    )
+                    self.assertTrue(self._generated_errors())
+            path.write_text(original, encoding="utf-8")
+
+    def test_rejects_invisible_drift_in_generated_context(self) -> None:
+        for relative in GENERATED_FILES:
+            path = self.fixture_root / relative
+            original = path.read_bytes()
+            for label, changed in (
+                ("crlf", original.replace(b"\n", b"\r\n")),
+                ("trailing space", original.replace(b"\n", b" \n", 2)),
+                ("comment", original.replace(b"\n", b"\n<!-- note -->\n", 1)),
+                ("not utf-8", original + b"\xff"),
+            ):
+                with self.subTest(path=relative, change=label):
+                    path.write_bytes(changed)
+                    self.assertTrue(self._generated_errors())
+            path.write_bytes(original)
+
+    def test_requires_one_ordered_generated_block(self) -> None:
+        start = "<!-- ORGANVM:AUTO:START -->"
+        end = "<!-- ORGANVM:AUTO:END -->"
+        for relative in GENERATED_FILES[:3]:
+            path = self.fixture_root / relative
+            original = path.read_text(encoding="utf-8")
+            for label, changed in (
+                ("no start", original.replace(start, "")),
+                ("no end", original.replace(end, "")),
+                ("two blocks", original + original),
+                ("reversed", f"{end}\n{start}\n"),
+            ):
+                with self.subTest(path=relative, change=label):
+                    path.write_text(changed, encoding="utf-8")
+                    self.assert_contract_error(f"{relative}: expected exactly one")
+            path.write_text(original, encoding="utf-8")
+
+    def test_keeps_hand_written_text_outside_the_markers(self) -> None:
+        claim = "- **Consume** `other` from nowhere\n**Org:** `other`"
+        for relative in GENERATED_FILES[:3]:
+            path = self.fixture_root / relative
+            original = path.read_text(encoding="utf-8")
+            for label, changed in (
+                ("note before", f"Hand-written note.\n\n{original}"),
+                ("note after", f"{original}\nHand-written note.\n"),
+                ("no final newline", original.rstrip("\n")),
+                ("fenced example", f"{original}\n```\n{claim}\n```\n"),
+                (
+                    "indented example",
+                    f"{original}\nExample:\n\n    **Org:** `other`\n",
+                ),
+            ):
+                with self.subTest(path=relative, allowed=label):
+                    path.write_text(changed, encoding="utf-8")
+                    self.assertEqual([], validate(self.fixture_root))
+            with self.subTest(path=relative, rejected="visible claim"):
+                prefix = (
+                    "- **Consume** `other`"
+                    if relative == "AGENTS.md"
+                    else "**Org:** `other`"
+                )
+                path.write_text(f"{original}\n{prefix}\n", encoding="utf-8")
+                self.assert_contract_error(
+                    f"{relative}: canonical identity lines for prefix"
+                )
+            with self.subTest(path=relative, rejected="fenced block"):
+                path.write_text(f"```\n{original}```\n", encoding="utf-8")
+                self.assert_contract_error(f"{relative}: canonical identity line")
+            path.write_text(original, encoding="utf-8")
 
     def test_audits_repository_urls_in_agent_and_context_documents(self) -> None:
         for relative in ("AGENTS.md", "docs/organvm-context.md"):
