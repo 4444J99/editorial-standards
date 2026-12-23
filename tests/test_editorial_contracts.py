@@ -4336,7 +4336,11 @@ class EditorialContractTests(unittest.TestCase):
             path = self.fixture_root / relative
             original = path.read_bytes()
             lines = original.split(b"\n")
-            owned = [i for i, line in enumerate(lines) if line]
+            first, last = 0, len(lines) - 1
+            if relative != "docs/organvm-context.md":
+                first = lines.index(b"<!-- ORGANVM:AUTO:START -->")
+                last = lines.index(b"<!-- ORGANVM:AUTO:END -->")
+            owned = [i for i in range(first, last + 1) if lines[i]]
             for index in owned:
                 for label, changed in (
                     ("edited", [*lines[:index], lines[index] + b" x", *lines[index + 1:]]),
@@ -4402,6 +4406,33 @@ class EditorialContractTests(unittest.TestCase):
                     path.write_text(changed, encoding="utf-8")
                     self.assert_contract_error(f"{relative}: expected exactly one")
             path.write_text(original, encoding="utf-8")
+
+    def test_rejects_claims_under_other_markers_outside_the_block(self) -> None:
+        for relative, claim in (
+            ("AGENTS.md", "**Consume** `other` from nowhere"),
+            ("CLAUDE.md", "**Org:** `other`"),
+            ("GEMINI.md", "**Org:** `other`"),
+        ):
+            path = self.fixture_root / relative
+            original = path.read_text(encoding="utf-8")
+            for lead in ("* ", "+ ", "1. ", "> ", "> - "):
+                if relative == "AGENTS.md" and lead == "> ":
+                    continue
+                with self.subTest(path=relative, lead=lead):
+                    path.write_text(f"{original}\n{lead}{claim}\n", encoding="utf-8")
+                    self.assert_contract_error(
+                        f"{relative}: canonical identity lines for prefix"
+                    )
+            path.write_text(original, encoding="utf-8")
+
+    def test_reports_undecodable_generated_files_through_validate(self) -> None:
+        for relative in GENERATED_FILES:
+            path = self.fixture_root / relative
+            original = path.read_bytes()
+            with self.subTest(path=relative):
+                path.write_bytes(original + b"\xff")
+                self.assert_contract_error(f"{relative}: cannot audit")
+            path.write_bytes(original)
 
     def test_keeps_hand_written_text_outside_the_markers(self) -> None:
         claim = "- **Consume** `other` from nowhere\n**Org:** `other`"
