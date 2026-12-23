@@ -8,6 +8,7 @@ import json
 import posixpath
 import re
 import sys
+import unicodedata
 from datetime import date
 from html import unescape
 from html.parser import HTMLParser
@@ -725,7 +726,7 @@ REQUIRED_CI_INSTALL_COMMAND = (
     "python3 -m pip install --require-hashes --only-binary=:all: "
     "-r requirements-ci.txt"
 )
-REQUIRED_LOCAL_CI_PREREQUISITES = ("Python 3.12", "PyYAML")
+REQUIRED_LOCAL_CI_PREREQUISITES = ("Python 3.12", "PyYAML", "markdown-it-py")
 REQUIRED_LOCAL_CI_COMMANDS = (
     REQUIRED_CI_INSTALL_COMMAND,
     'python3 -c "',
@@ -2567,7 +2568,11 @@ VISIBLE_CLAIM_PATHS = {
 
 
 class _VisibleLineParser(HTMLParser):
-    """Collect rendered lines and whether each one opens in bold."""
+    """Collect rendered blocks as a browser displays them.
+
+    Each block is its text with display whitespace collapsed, one bold flag per
+    character, and the offsets at which its source lines begin.
+    """
 
     _BOLD = {"b", "strong"}
     _HIDDEN = {"pre", "script", "style", "template"}
@@ -2580,18 +2585,34 @@ class _VisibleLineParser(HTMLParser):
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.lines: list[tuple[str, bool]] = []
-        self._text = ""
-        self._opens_bold = False
+        self.blocks: list[tuple[str, list[bool], list[int]]] = []
+        self._chars: list[tuple[str, bool]] = []
         self._bold = 0
         self._hidden = 0
 
     def _break(self) -> None:
-        text = self._text.strip()
+        text: list[str] = []
+        bold: list[bool] = []
+        starts: list[int] = []
+        spaced = new_line = False
+        for char, is_bold in self._chars:
+            if unicodedata.category(char) == "Cf":
+                continue  # zero-width characters are not displayed
+            if char.isspace():
+                spaced = True
+                new_line = new_line or char == "\n"
+                continue
+            if spaced and text:
+                text.append(" ")
+                bold.append(is_bold)
+            if new_line or not text:
+                starts.append(len(text))
+            text.append(char)
+            bold.append(is_bold)
+            spaced = new_line = False
         if text:
-            self.lines.append((text, self._opens_bold))
-        self._text = ""
-        self._opens_bold = False
+            self.blocks.append(("".join(text), bold, starts))
+        self._chars = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in self._BOLD:
@@ -2600,9 +2621,9 @@ class _VisibleLineParser(HTMLParser):
             self._hidden += 1
         if tag in self._BREAKS:
             self._break()
-        elif tag == "code" and self._text:
+        elif tag == "code" and self._chars:
             # Inline code ends a word even when no space precedes it.
-            self._text += " "
+            self._chars.append((" ", self._bold > 0))
 
     def handle_endtag(self, tag: str) -> None:
         if tag in self._BOLD:
@@ -2613,43 +2634,54 @@ class _VisibleLineParser(HTMLParser):
             self._break()
 
     def handle_data(self, data: str) -> None:
-        if self._hidden:
-            return
-        for index, part in enumerate(data.split("\n")):
-            if index:
-                self._break()
-            if part.strip() and not self._text.strip():
-                self._opens_bold = self._bold > 0
-            self._text += part
+        if not self._hidden:
+            self._chars.extend((char, self._bold > 0) for char in data)
 
     def close(self) -> None:
         super().close()
         self._break()
 
 
-def _visible_lines(content: str) -> list[tuple[str, bool]]:
-    """Render CommonMark and return each visible line outside code blocks."""
+def _visible_blocks(content: str) -> list[tuple[str, list[bool], list[int]]]:
+    """Render CommonMark and return each visible block outside code blocks."""
     parser = _VisibleLineParser()
     parser.feed(MarkdownIt("commonmark").render(content))
     parser.close()
-    return parser.lines
+    return parser.blocks
 
 
 def _visible_claims(content: str, prefix: str) -> list[str]:
     """Return visible lines that open with the bold label named by ``prefix``.
 
     Emphasis, HTML, entities and links are resolved by the renderer, so only
-    text a reader sees in bold counts. Plain prose is not a claim.
+    text a reader sees counts. The whole bold word of the label must be bold
+    (trailing punctuation may sit outside); plain prose is not a claim. A label
+    that wraps onto the next source line reads as one line.
     """
-    label = prefix.removeprefix("- ").replace("**", "").rstrip()
+    bare = prefix.removeprefix("- ")
+    label = bare.replace("**", "").strip()
+    bold_word = bare.split("**")[1]
     # A word label must end there.
     boundary = r"(?!\w)" if label[-1].isalnum() else ""
-    pattern = re.escape(label) + boundary
-    return [
-        text
-        for text, opens_bold in _visible_lines(content)
-        if opens_bold and re.match(pattern, text.removeprefix("- "))
-    ]
+    pattern = re.compile(
+        "(?:- )?" + r"\s*".join(map(re.escape, label.split())) + boundary
+    )
+    claims = []
+    for text, bold, starts in _visible_blocks(content):
+        for start in starts:
+            match = pattern.match(text, start)
+            if match is None:
+                continue
+            first = match.end() - len(match.group(0).removeprefix("- "))
+            if not all(
+                bold[first + offset]
+                for offset, char in enumerate(bold_word)
+                if char.isalnum()
+            ):
+                continue
+            end = next((at for at in starts if at >= match.end()), len(text))
+            claims.append(text[start:end].strip())
+    return claims
 
 
 def _normalize_list_container_line(

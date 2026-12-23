@@ -4535,6 +4535,36 @@ class EditorialContractTests(unittest.TestCase):
                     self.assertEqual([], validate(self.fixture_root))
             path.write_text(original, encoding="utf-8")
 
+    def test_judges_identity_claims_by_displayed_whitespace(self) -> None:
+        path = self.fixture_root / "CLAUDE.md"
+        original = path.read_text(encoding="utf-8")
+        for claim in (
+            "**Produces**  \u2192 other-product",
+            "**Produces**\t\u2192 other-product",
+            "**Produces**\n\u2192 other-product",
+            "- **Produces**\n  \u2192 other-product",
+            "**Produces**&nbsp;\u2192 other-product",
+            "**Produces**\u2192 other-product",
+            "**Pro\u200bduces** \u2192 other-product",
+            "Notes.\n**Produces** \u2192 other-product",
+            "**Org**: other-owner",
+        ):
+            with self.subTest(rejected=claim):
+                path.write_text(f"{original}\n{claim}\n", encoding="utf-8")
+                self.assert_contract_error(
+                    "CLAUDE.md: canonical identity lines for prefix"
+                )
+        for text in (
+            "**O**rg: a field",
+            "**Prod**uces \u2192 is partly bold",
+            "**Produces**  \n\u2192 sits after a hard break",
+            "**Produces**\\\n\u2192 sits after a hard break",
+            "**Produces**\n\n\u2192 sits in its own paragraph",
+        ):
+            with self.subTest(allowed=text):
+                path.write_text(f"{original}\n{text}\n", encoding="utf-8")
+                self.assertEqual([], validate(self.fixture_root))
+
     def test_rejects_hand_written_owner_delivery_and_repo_claims(self) -> None:
         for relative in GENERATED_FILES[:3]:
             path = self.fixture_root / relative

@@ -312,7 +312,7 @@ git clone https://github.com/4444J99/editorial-standards.git
 cd editorial-standards
 ```
 
-Install the one Python dependency from the exact, hash-verified lock used by
+Install the Python dependencies from the exact, hash-verified lock used by
 hosted CI:
 
 ```bash
