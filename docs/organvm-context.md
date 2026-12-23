@@ -20,7 +20,7 @@
 ### Governance
 - *Standard ORGANVM governance applies*
 
-*Last synced: 2026-12-22T18:45:02Z*
+*Last synced: 2026-12-23T03:04:18Z*
 
 ## Active Handoff Protocol
 
@@ -38,7 +38,7 @@ NOT be trusted. A different agent will verify your output against these constrai
 ## Session Review Protocol
 
 At the end of each session that produces or modifies files:
-1. Run `organvm session review --latest` to get a session summary
+1. Run `organvm session review <id>` with this session's own ID to get its summary (`--latest` may pick another agent's session)
 2. Check for unimplemented plans: `organvm session plans --project .`
 3. Export significant sessions: `organvm session export <id> --slug <slug>`
 4. Run `organvm prompts distill --dry-run` to detect uncovered operational patterns
@@ -68,4 +68,4 @@ This repo participates in the **ORGAN-V (Public Process)** swarm. Delivery: `ref
 - Adhere to unidirectional flow: I→II→III
 - Never commit secrets or credentials
 
-*Last synced: 2026-12-22T18:45:02Z*
+*Last synced: 2026-12-23T03:04:18Z*
