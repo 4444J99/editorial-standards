@@ -4384,7 +4384,16 @@ class EditorialContractTests(unittest.TestCase):
                 changed = owned.replace(stamps[0], "2030-01-02T03:04:05Z")
                 path.write_text(before + changed + after, encoding="utf-8")
                 self.assertEqual([], validate(self.fixture_root))
-            for bad in ("", "yesterday", "2030-01-02", "{timestamp}"):
+            for bad in (
+                "",
+                "yesterday",
+                "2030-01-02",
+                "{timestamp}",
+                "2030-02-30T03:04:05Z",
+                "2030-13-02T03:04:05Z",
+                "2030-01-02T24:00:00Z",
+                "2030-01-02T03:60:05Z",
+            ):
                 with self.subTest(path=relative, timestamp=bad):
                     changed = owned.replace(stamps[0], bad, 1)
                     path.write_text(before + changed + after, encoding="utf-8")
@@ -4855,6 +4864,18 @@ class EditorialContractTests(unittest.TestCase):
         )
         self.assert_contract_error("seed.yaml: expected subscriptions=")
         self.assert_contract_error("canonical identity line")
+
+    def test_rejects_identity_claim_in_hidden_element(self) -> None:
+        # Agents read startup files as raw text, so hiding a claim in HTML
+        # does not keep it from them.
+        path = self.fixture_root / "AGENTS.md"
+        content = path.read_text(encoding="utf-8")
+        path.write_text(
+            f"{content}\nNote <span hidden>**Produce** `other`</span>\n",
+            encoding="utf-8",
+        )
+
+        self.assert_contract_error("canonical identity lines for prefix")
 
     def test_rejects_string_instead_of_essay_list(self) -> None:
         path = self.fixture_root / "templates/guide.md"
