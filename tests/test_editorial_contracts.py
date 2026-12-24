@@ -4597,6 +4597,54 @@ class EditorialContractTests(unittest.TestCase):
                 path.write_text(f"{original}\n{text}\n", encoding="utf-8")
                 self.assertEqual([], validate(self.fixture_root))
 
+    def test_judges_mid_line_labels_by_what_follows_them(self) -> None:
+        for relative, labels in (
+            ("AGENTS.md", ("Produce", "Consume")),
+            ("CLAUDE.md", ("Org:", "Repo:", "Delivery:")),
+        ):
+            path = self.fixture_root / relative
+            original = path.read_text(encoding="utf-8")
+            for label in labels:
+                word = label.rstrip(":")
+                if label.endswith(":"):
+                    fields = (
+                        f"**{word}:**",
+                        f"**{word}**:",
+                        f"<strong>{word}</strong>:",
+                    )
+                    prose = (
+                        f"The **{word}**: field is described below.",
+                        f"The **{word}** field is `other`.",
+                        f"A **Former {word}**: `other` note.",
+                        f"Note: **{word[:2]}**{word[2:]}: `other`",
+                    )
+                else:
+                    fields = (
+                        f"**{word}**",
+                        f"**{word}**:",
+                        f"**{word}:**",
+                        f"<strong>{word}</strong>",
+                    )
+                    prose = (
+                        f"We **{word}** essays and logs.",
+                        f"We **{word}** essays in `markdown`.",
+                        f"A **Former {word}** `other` note.",
+                        f"Note: **{word[:2]}**{word[2:]} `other`",
+                        f"We {word} `other` here.",
+                    )
+                for field in fields:
+                    claim = f"Note: {field} `other` for ORGAN-V"
+                    with self.subTest(path=relative, rejected=claim):
+                        path.write_text(f"{original}\n{claim}\n", encoding="utf-8")
+                        self.assert_contract_error(
+                            f"{relative}: canonical identity lines for prefix"
+                        )
+                for text in prose:
+                    with self.subTest(path=relative, allowed=text):
+                        path.write_text(f"{original}\n{text}\n", encoding="utf-8")
+                        self.assertEqual([], validate(self.fixture_root))
+            path.write_text(original, encoding="utf-8")
+
     def test_rejects_hand_written_owner_delivery_and_repo_claims(self) -> None:
         for relative in GENERATED_FILES[:3]:
             path = self.fixture_root / relative

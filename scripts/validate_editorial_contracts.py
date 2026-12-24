@@ -2571,7 +2571,8 @@ class _VisibleLineParser(HTMLParser):
     """Collect rendered blocks as a browser displays them.
 
     Each block is its text with display whitespace collapsed, one bold flag per
-    character, and the offsets at which its source lines begin.
+    character, one inline-code flag per character, and the offsets at which its
+    source lines begin.
     """
 
     _BOLD = {"b", "strong"}
@@ -2585,17 +2586,19 @@ class _VisibleLineParser(HTMLParser):
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.blocks: list[tuple[str, list[bool], list[int]]] = []
-        self._chars: list[tuple[str, bool]] = []
+        self.blocks: list[tuple[str, list[bool], list[bool], list[int]]] = []
+        self._chars: list[tuple[str, bool, bool]] = []
+        self._code = 0
         self._bold = 0
         self._hidden = 0
 
     def _break(self) -> None:
         text: list[str] = []
         bold: list[bool] = []
+        code: list[bool] = []
         starts: list[int] = []
         spaced = new_line = False
-        for char, is_bold in self._chars:
+        for char, is_bold, is_code in self._chars:
             if unicodedata.category(char) == "Cf":
                 continue  # zero-width characters are not displayed
             if char.isspace():
@@ -2605,13 +2608,15 @@ class _VisibleLineParser(HTMLParser):
             if spaced and text:
                 text.append(" ")
                 bold.append(is_bold)
+                code.append(False)
             if new_line or not text:
                 starts.append(len(text))
             text.append(char)
             bold.append(is_bold)
+            code.append(is_code)
             spaced = new_line = False
         if text:
-            self.blocks.append(("".join(text), bold, starts))
+            self.blocks.append(("".join(text), bold, code, starts))
         self._chars = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -2621,28 +2626,36 @@ class _VisibleLineParser(HTMLParser):
             self._hidden += 1
         if tag in self._BREAKS:
             self._break()
-        elif tag == "code" and self._chars:
-            # Inline code ends a word even when no space precedes it.
-            self._chars.append((" ", self._bold > 0))
+        elif tag == "code":
+            self._code += 1
+            if self._chars:
+                # Inline code ends a word even when no space precedes it.
+                self._chars.append((" ", self._bold > 0, False))
 
     def handle_endtag(self, tag: str) -> None:
         if tag in self._BOLD:
             self._bold = max(self._bold - 1, 0)
         elif tag in self._HIDDEN:
             self._hidden = max(self._hidden - 1, 0)
+        elif tag == "code":
+            self._code = max(self._code - 1, 0)
         if tag in self._BREAKS:
             self._break()
 
     def handle_data(self, data: str) -> None:
         if not self._hidden:
-            self._chars.extend((char, self._bold > 0) for char in data)
+            self._chars.extend(
+                (char, self._bold > 0, self._code > 0) for char in data
+            )
 
     def close(self) -> None:
         super().close()
         self._break()
 
 
-def _visible_blocks(content: str) -> list[tuple[str, list[bool], list[int]]]:
+def _visible_blocks(
+    content: str,
+) -> list[tuple[str, list[bool], list[bool], list[int]]]:
     """Render CommonMark and return each visible block outside code blocks."""
     parser = _VisibleLineParser()
     parser.feed(MarkdownIt("commonmark").render(content))
@@ -2650,19 +2663,18 @@ def _visible_blocks(content: str) -> list[tuple[str, list[bool], list[int]]]:
     return parser.blocks
 
 
-def _is_standalone_field(text: str, bold: list[bool], first: int, end: int) -> bool:
-    """Whether ``text[first:end]`` reads as a claim field in the middle of a line.
-
-    It must stand apart from the words before it, outside their bold run, with
-    its words and colon bold; an arrow follows the bold word as usual.
-    """
+def _stands_apart(text: str, bold: list[bool], first: int) -> bool:
+    """Whether a label at ``first`` is set apart from the words before it."""
     # A space carries the weight of the word after it, so look past it.
     before = first - 2 if text[first - 1] == " " else first - 1
-    return (
-        text[first - 1] in " (|"
-        and not (before >= 0 and bold[before])
-        and all(bold[at] for at in range(first, end) if text[at].isalnum() or text[at] == ":")
-    )
+    return text[first - 1] in " (|" and not (before >= 0 and bold[before])
+
+
+def _code_value_follows(text: str, code: list[bool], end: int) -> bool:
+    """Whether inline code comes next, past any space, colon or arrow."""
+    while end < len(text) and not code[end] and text[end] in " :\u2192\u2190":
+        end += 1
+    return end < len(text) and code[end]
 
 
 def _visible_claims(content: str, prefix: str) -> list[str]:
@@ -2673,7 +2685,9 @@ def _visible_claims(content: str, prefix: str) -> list[str]:
     (trailing punctuation may sit outside); plain prose is not a claim. A label
     that wraps onto the next source line reads as one line. A label ending in a
     colon or an arrow is also a claim in the middle of a line when its words and
-    colon are bold and set apart; other labels are judged only where a line opens.
+    colon are bold and set apart. Any other label whose bold word stands apart
+    mid-line (a colon left outside the bold, or a label such as ``Produce``) is a
+    claim only when an inline-code value follows it, so prose stays prose.
     """
     bare = prefix.removeprefix("- ")
     label = bare.replace("**", "").strip()
@@ -2687,18 +2701,25 @@ def _visible_claims(content: str, prefix: str) -> list[str]:
     # Mid-line, a dash is an ordinary separator and never part of the field.
     field = re.compile(pattern.pattern.removeprefix("(?:- )?"))
     claims = []
-    for text, bold, starts in _visible_blocks(content):
-        if structured:
-            for match in field.finditer(text):
-                first = match.start()
-                if first in starts or not _is_standalone_field(
-                    text, bold, first, match.end()
-                ):
-                    continue
-                if label.endswith(":") and text[match.end() - 1] != ":":
-                    continue
-                end = next((at for at in starts if at >= match.end()), len(text))
-                claims.append(text[first:end].strip())
+    for text, bold, code, starts in _visible_blocks(content):
+        for match in field.finditer(text):
+            first = match.start()
+            if first in starts or not _stands_apart(text, bold, first):
+                continue
+            if label.endswith(":") and text[match.end() - 1] != ":":
+                continue
+            if not all(
+                bold[at] for at in range(first, match.end()) if text[at].isalnum()
+            ):
+                continue
+            # A bold colon or a bold-worded arrow reads as a field by itself.
+            as_field = structured and (
+                not label.endswith(":") or bold[match.end() - 1]
+            )
+            if not (as_field or _code_value_follows(text, code, match.end())):
+                continue
+            end = next((at for at in starts if at >= match.end()), len(text))
+            claims.append(text[first:end].strip())
         for start in starts:
             match = pattern.match(text, start)
             if match is None:
