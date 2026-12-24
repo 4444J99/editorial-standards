@@ -4565,6 +4565,38 @@ class EditorialContractTests(unittest.TestCase):
                 path.write_text(f"{original}\n{text}\n", encoding="utf-8")
                 self.assertEqual([], validate(self.fixture_root))
 
+    def test_rejects_structured_claims_in_the_middle_of_a_line(self) -> None:
+        path = self.fixture_root / "CLAUDE.md"
+        original = path.read_text(encoding="utf-8")
+        for claim in (
+            "Note: **Produces** \u2192 other-product",
+            "Also **Consumes** \u2190 other-source",
+            "Note that **Repo:** `other`",
+            "For reference (**Org:** `other-owner`)",
+            "See also | **Delivery:** `package`",
+            "Current - **Repo:** `other`",
+            "> Current value: <strong>Repo:</strong> `other`",
+        ):
+            with self.subTest(rejected=claim):
+                path.write_text(f"{original}\n{claim}\n", encoding="utf-8")
+                self.assert_contract_error(
+                    "CLAUDE.md: canonical identity lines for prefix"
+                )
+        for text in (
+            "The repo: field names the Org: and Delivery: values.",
+            "Teams that Produces \u2192 ship are fine in plain prose.",
+            "Write it as `**Repo:** other` in the file.",
+            "```\nNote: **Repo:** `other`\n```",
+            "A **Former Repo:** note is a different label.",
+            "An **Old-Repo:** `other` note is a different label.",
+            "The **Repo**: field is described below.",
+            "We **Produce** essays and logs.",
+            "Note: **Re**po: is partly bold.",
+        ):
+            with self.subTest(allowed=text):
+                path.write_text(f"{original}\n{text}\n", encoding="utf-8")
+                self.assertEqual([], validate(self.fixture_root))
+
     def test_rejects_hand_written_owner_delivery_and_repo_claims(self) -> None:
         for relative in GENERATED_FILES[:3]:
             path = self.fixture_root / relative

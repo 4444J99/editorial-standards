@@ -2650,13 +2650,30 @@ def _visible_blocks(content: str) -> list[tuple[str, list[bool], list[int]]]:
     return parser.blocks
 
 
+def _is_standalone_field(text: str, bold: list[bool], first: int, end: int) -> bool:
+    """Whether ``text[first:end]`` reads as a claim field in the middle of a line.
+
+    It must stand apart from the words before it, outside their bold run, with
+    its words and colon bold; an arrow follows the bold word as usual.
+    """
+    # A space carries the weight of the word after it, so look past it.
+    before = first - 2 if text[first - 1] == " " else first - 1
+    return (
+        text[first - 1] in " (|"
+        and not (before >= 0 and bold[before])
+        and all(bold[at] for at in range(first, end) if text[at].isalnum() or text[at] == ":")
+    )
+
+
 def _visible_claims(content: str, prefix: str) -> list[str]:
-    """Return visible lines that open with the bold label named by ``prefix``.
+    """Return visible claims made with the bold label named by ``prefix``.
 
     Emphasis, HTML, entities and links are resolved by the renderer, so only
     text a reader sees counts. The whole bold word of the label must be bold
     (trailing punctuation may sit outside); plain prose is not a claim. A label
-    that wraps onto the next source line reads as one line.
+    that wraps onto the next source line reads as one line. A label ending in a
+    colon or an arrow is also a claim in the middle of a line when its words and
+    colon are bold and set apart; other labels are judged only where a line opens.
     """
     bare = prefix.removeprefix("- ")
     label = bare.replace("**", "").strip()
@@ -2666,8 +2683,22 @@ def _visible_claims(content: str, prefix: str) -> list[str]:
     pattern = re.compile(
         "(?:- )?" + r"\s*".join(map(re.escape, label.split())) + boundary
     )
+    structured = label.endswith((":", "\u2192", "\u2190"))
+    # Mid-line, a dash is an ordinary separator and never part of the field.
+    field = re.compile(pattern.pattern.removeprefix("(?:- )?"))
     claims = []
     for text, bold, starts in _visible_blocks(content):
+        if structured:
+            for match in field.finditer(text):
+                first = match.start()
+                if first in starts or not _is_standalone_field(
+                    text, bold, first, match.end()
+                ):
+                    continue
+                if label.endswith(":") and text[match.end() - 1] != ":":
+                    continue
+                end = next((at for at in starts if at >= match.end()), len(text))
+                claims.append(text[first:end].strip())
         for start in starts:
             match = pattern.match(text, start)
             if match is None:
@@ -5526,9 +5557,10 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
             if relative_path in VISIBLE_CLAIM_PATHS and "**" in prefix:
                 # Compare what a reader sees, not how the source spells it.
                 actual_prefixed = _visible_claims(content, prefix)
+                # A canonical line may carry this label after another one.
                 expected_prefixed = [
                     claim
-                    for line in expected_prefixed
+                    for line in expected_lines
                     for claim in _visible_claims(line, prefix)
                 ]
             else:
