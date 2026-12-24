@@ -9,7 +9,7 @@ import posixpath
 import re
 import sys
 import unicodedata
-from datetime import date
+from datetime import date, datetime
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
@@ -5644,10 +5644,19 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
 
 def _matches_generated_snapshot(text: str, snapshot: str) -> bool:
     """Compare generator output exactly, letting only its sync timestamps vary."""
-    pattern = GENERATED_TIMESTAMP_PATTERN.join(
+    pattern = f"({GENERATED_TIMESTAMP_PATTERN})".join(
         map(re.escape, snapshot.split(GENERATED_TIMESTAMP_SLOT))
     )
-    return re.fullmatch(pattern, text) is not None
+    match = re.fullmatch(pattern, text)
+    if match is None:
+        return False
+    try:
+        for stamp in match.groups():
+            # The pattern fixes the spelling; this rejects a date that cannot be.
+            datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return False
+    return True
 
 
 def _validate_generated_context(root: Path, errors: list[str]) -> None:

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ADR-002: Quality rubric design rationale
 
 ### Fixed
+- The generated-context check rejects sync timestamps that name no real date or time
 - Separated structured claim posture from assertion verification state and
   removed unconditional cross-route links from audience templates
 - Scoped CI template checks by contract and pinned external workflow actions to
