@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Bold identity claims in startup files are judged as rendered CommonMark, including Delivery and Repo claims; CI now locks markdown-it-py and mdurl
 - Reader-mode repository documentation standard with A–F repository classes
 - Normative project-record contract linked to the canonical schema package
 - README v2, five audience-edition, and evidence-record templates

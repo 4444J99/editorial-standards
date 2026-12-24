@@ -8,13 +8,16 @@ import json
 import posixpath
 import re
 import sys
+import unicodedata
 from datetime import date
 from html import unescape
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
 import yaml
+from markdown_it import MarkdownIt
 
 from raw_html_contracts import raw_html_anchor_contract_lines
 
@@ -62,15 +65,23 @@ CANONICAL_ORGANIZATION = "4444J99"
 PUBLIC_PROCESS_ORGANIZATION = "organvm-vi-koinonia"
 CANONICAL_REPOSITORY = "editorial-standards"
 CANONICAL_SCHEMA_MERGE_SHA = "2c2b7c8b0e841a4abde82230be88524d43f9b3c2"
+CANONICAL_VALIDATOR_SHA = "5a11b04b663dc6936c3c300dd679e1987e8e66e9"
 CANONICAL_LICENSE_SHA256 = (
     "65bfcf3e7864ed904700d0f80159399d07faf071600c194f0c9152d653012f3d"
 )
 CANONICAL_SCHEMA_DEPENDENCY = {
     "type": "schema",
     "source": "organvm-iv-taxis/schema-definitions",
+    "ref": CANONICAL_SCHEMA_MERGE_SHA,
     "description": (
         "Consumes the canonical project-record and assertion-evidence schemas"
     ),
+}
+CANONICAL_VALIDATOR_DEPENDENCY = {
+    "type": "project-record-validator",
+    "source": "4444J99/organvm-engine",
+    "ref": CANONICAL_VALIDATOR_SHA,
+    "description": "Consumes the project-record validator",
 }
 CANONICAL_SUBSCRIPTIONS = [
     {
@@ -342,34 +353,63 @@ CANONICAL_REGISTRY_ENVELOPE = {
 }
 CANONICAL_IDENTITY_LINES = {
     Path("AGENTS.md"): (
+        "This repo participates in the **ORGAN-V (Public Process)** swarm. Delivery: `reference-only`.",
         *CANONICAL_AGENT_SUBSCRIPTION_LINES,
         "- **Produce** `editorial-governance` for ORGAN-V",
         "- **Produce** `frontmatter-schema` for ORGAN-V",
         "- **Produce** `essay-templates` for ORGAN-V",
         "- **Consume** `schema` from "
         "[`organvm-iv-taxis/schema-definitions`]"
-        "(../../organvm-iv-taxis/schema-definitions/CLAUDE.md)",
+        "(../../organvm-iv-taxis/schema-definitions/CLAUDE.md) "
+        f"at `{CANONICAL_SCHEMA_MERGE_SHA}`",
+        "- **Consume** `project-record-validator` from "
+        "[`4444J99/organvm-engine`](../../meta-organvm/organvm-engine/CLAUDE.md) "
+        f"at `{CANONICAL_VALIDATOR_SHA}`",
     ),
     Path("CHANGELOG.md"): (
         "[Unreleased]: https://github.com/4444J99/editorial-standards/compare/v0.1.0...HEAD",
         "[0.1.0]: https://github.com/4444J99/editorial-standards/releases/tag/v0.1.0",
     ),
     Path("CLAUDE.md"): (
-        "**Org:** `4444J99` | **Repo:** `editorial-standards`",
+        "**Org:** `4444J99` | **Repo:** `editorial-standards` | **Delivery:** `reference-only`",
         "- **Produces** → `ORGAN-V`: editorial-governance",
         "- **Produces** → `ORGAN-V`: frontmatter-schema",
         "- **Produces** → `ORGAN-V`: essay-templates",
-        "- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema",
+        f"- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema at `{CANONICAL_SCHEMA_MERGE_SHA}`",
+        f"- **Consumes** ← `4444J99/organvm-engine`: project-record-validator at `{CANONICAL_VALIDATOR_SHA}`",
     ),
     Path("DISCOVERY.md"): (
         "# Discovery: 4444J99/editorial-standards",
     ),
     Path("GEMINI.md"): (
-        "**Org:** `4444J99` | **Repo:** `editorial-standards`",
+        "**Org:** `4444J99` | **Repo:** `editorial-standards` | **Delivery:** `reference-only`",
         "- **Produces** → `ORGAN-V`: editorial-governance",
         "- **Produces** → `ORGAN-V`: frontmatter-schema",
         "- **Produces** → `ORGAN-V`: essay-templates",
-        "- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema",
+        f"- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema at `{CANONICAL_SCHEMA_MERGE_SHA}`",
+        f"- **Consumes** ← `4444J99/organvm-engine`: project-record-validator at `{CANONICAL_VALIDATOR_SHA}`",
+    ),
+    # The generated context sits one directory below the root, so its relative
+    # dependency links are one level deeper than those in AGENTS.md.
+    Path("docs/organvm-context.md"): (
+        "**Org:** `4444J99` | **Repo:** `editorial-standards` | **Delivery:** `reference-only`",
+        "- **Produces** → `ORGAN-V`: editorial-governance",
+        "- **Produces** → `ORGAN-V`: frontmatter-schema",
+        "- **Produces** → `ORGAN-V`: essay-templates",
+        f"- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema at `{CANONICAL_SCHEMA_MERGE_SHA}`",
+        f"- **Consumes** ← `4444J99/organvm-engine`: project-record-validator at `{CANONICAL_VALIDATOR_SHA}`",
+        "This repo participates in the **ORGAN-V (Public Process)** swarm. Delivery: `reference-only`.",
+        *CANONICAL_AGENT_SUBSCRIPTION_LINES,
+        "- **Produce** `editorial-governance` for ORGAN-V",
+        "- **Produce** `frontmatter-schema` for ORGAN-V",
+        "- **Produce** `essay-templates` for ORGAN-V",
+        "- **Consume** `schema` from "
+        "[`organvm-iv-taxis/schema-definitions`]"
+        "(../../../organvm-iv-taxis/schema-definitions/CLAUDE.md) "
+        f"at `{CANONICAL_SCHEMA_MERGE_SHA}`",
+        "- **Consume** `project-record-validator` from "
+        "[`4444J99/organvm-engine`](../../../meta-organvm/organvm-engine/CLAUDE.md) "
+        f"at `{CANONICAL_VALIDATOR_SHA}`",
     ),
     Path("ecosystem.yaml"): (
         "repo: editorial-standards",
@@ -395,16 +435,162 @@ CANONICAL_IDENTITY_LINES = {
         '      "repo": "4444J99/editorial-standards",',
     ),
 }
+# Exact output of `organvm context sync --write` at organvm-engine 686746e5.
+# Only the sync timestamps may vary; regenerate these together with the files.
+GENERATED_BLOCK_START = "<!-- ORGANVM:AUTO:START -->"
+GENERATED_BLOCK_END = "<!-- ORGANVM:AUTO:END -->"
+GENERATED_TIMESTAMP_SLOT = "{timestamp}"
+GENERATED_TIMESTAMP_PATTERN = (
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"
+)
+GENERATED_AGENTS_BLOCK = """<!-- ORGANVM:AUTO:START -->
+This repo participates in the **ORGAN-V (Public Process)** swarm. Delivery: `reference-only`.
+
+### Active Subscriptions
+- Event: `essay.published` → Action: Validate published essay against quality rubric
+
+### Production Responsibilities
+- **Produce** `editorial-governance` for ORGAN-V
+- **Produce** `frontmatter-schema` for ORGAN-V
+- **Produce** `essay-templates` for ORGAN-V
+
+### External Dependencies
+- **Consume** `schema` from [`organvm-iv-taxis/schema-definitions`](../../organvm-iv-taxis/schema-definitions/CLAUDE.md) at `2c2b7c8b0e841a4abde82230be88524d43f9b3c2`
+- **Consume** `project-record-validator` from [`4444J99/organvm-engine`](../../meta-organvm/organvm-engine/CLAUDE.md) at `5a11b04b663dc6936c3c300dd679e1987e8e66e9`
+
+If `.conductor/active-handoff.md` exists, read it before any work.
+Generated system context is in `docs/organvm-context.md`. Read it when you need it.
+If it has a Session Review Protocol, follow that before ending a session that changed files.
+It is refreshed by `organvm context sync --write`. *Last synced: {timestamp}*
+<!-- ORGANVM:AUTO:END -->"""
+GENERATED_ASSISTANT_BLOCK = """<!-- ORGANVM:AUTO:START -->
+**Organ:** ORGAN-V (Public Process) | **Tier:** standard | **Status:** PUBLIC_PROCESS
+**Org:** `4444J99` | **Repo:** `editorial-standards` | **Delivery:** `reference-only`
+
+### Edges
+- **Produces** → `ORGAN-V`: editorial-governance
+- **Produces** → `ORGAN-V`: frontmatter-schema
+- **Produces** → `ORGAN-V`: essay-templates
+- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema at `2c2b7c8b0e841a4abde82230be88524d43f9b3c2`
+- **Consumes** ← `4444J99/organvm-engine`: project-record-validator at `5a11b04b663dc6936c3c300dd679e1987e8e66e9`
+
+If `.conductor/active-handoff.md` exists, read it before any work.
+Generated system context is in `docs/organvm-context.md`. Read it when you need it.
+If it has a Session Review Protocol, follow that before ending a session that changed files.
+It is refreshed by `organvm context sync --write`. *Last synced: {timestamp}*
+<!-- ORGANVM:AUTO:END -->"""
+GENERATED_CONTEXT_DOCUMENT = """<!-- GENERATED FILE: written by `organvm context sync --write`. Do not edit; changes are overwritten. -->
+
+# ORGANVM system context: editorial-standards
+
+## System Context (auto-generated — do not edit)
+
+**Organ:** ORGAN-V (Public Process) | **Tier:** standard | **Status:** PUBLIC_PROCESS
+**Org:** `4444J99` | **Repo:** `editorial-standards` | **Delivery:** `reference-only`
+
+### Edges
+- **Produces** → `ORGAN-V`: editorial-governance
+- **Produces** → `ORGAN-V`: frontmatter-schema
+- **Produces** → `ORGAN-V`: essay-templates
+- **Consumes** ← `organvm-iv-taxis/schema-definitions`: schema at `2c2b7c8b0e841a4abde82230be88524d43f9b3c2`
+- **Consumes** ← `4444J99/organvm-engine`: project-record-validator at `5a11b04b663dc6936c3c300dd679e1987e8e66e9`
+
+### Siblings in Public Process
+`public-process`, `github-config--organvm-v-logos`, `analytics-engine`, `essay-pipeline`, `reading-observatory`
+
+### Governance
+- *Standard ORGANVM governance applies*
+
+*Last synced: {timestamp}*
+
+## Active Handoff Protocol
+
+If `.conductor/active-handoff.md` exists, **READ IT FIRST** before doing any work.
+It contains constraints, locked files, conventions, and completed work from the
+originating agent. You MUST honor all constraints listed there.
+
+Handoff files should include metadata at the top:
+- `created_at`: UTC ISO-8601 timestamp
+- `expires_at`: UTC ISO-8601 timestamp, normally within 48h of creation
+
+If the handoff says "CROSS-VERIFICATION REQUIRED", your self-assessment will
+NOT be trusted. A different agent will verify your output against these constraints.
+
+## Session Review Protocol
+
+At the end of each session that produces or modifies files:
+1. Run `organvm session review <id>` with this session's own ID to get its summary (`--latest` may pick another agent's session)
+2. Check for unimplemented plans: `organvm session plans --project .`
+3. Export significant sessions: `organvm session export <id> --slug <slug>`
+4. Run `organvm prompts distill --dry-run` to detect uncovered operational patterns
+
+Transcripts are on-demand (never committed):
+- `organvm session transcript <id>` — conversation summary
+- `organvm session transcript <id> --unabridged` — full audit trail
+- `organvm session prompts <id>` — human prompts only
+
+## Agent Context (auto-generated — do not edit)
+
+This repo participates in the **ORGAN-V (Public Process)** swarm. Delivery: `reference-only`.
+
+### Active Subscriptions
+- Event: `essay.published` → Action: Validate published essay against quality rubric
+
+### Production Responsibilities
+- **Produce** `editorial-governance` for ORGAN-V
+- **Produce** `frontmatter-schema` for ORGAN-V
+- **Produce** `essay-templates` for ORGAN-V
+
+### External Dependencies
+- **Consume** `schema` from [`organvm-iv-taxis/schema-definitions`](../../../organvm-iv-taxis/schema-definitions/CLAUDE.md) at `2c2b7c8b0e841a4abde82230be88524d43f9b3c2`
+- **Consume** `project-record-validator` from [`4444J99/organvm-engine`](../../../meta-organvm/organvm-engine/CLAUDE.md) at `5a11b04b663dc6936c3c300dd679e1987e8e66e9`
+
+### Governance Constraints
+- Adhere to unidirectional flow: I→II→III
+- Never commit secrets or credentials
+
+*Last synced: {timestamp}*
+"""
+GENERATED_BLOCKS = {
+    Path("AGENTS.md"): GENERATED_AGENTS_BLOCK,
+    Path("CLAUDE.md"): GENERATED_ASSISTANT_BLOCK,
+    Path("GEMINI.md"): GENERATED_ASSISTANT_BLOCK,
+}
 IDENTITY_LINE_PREFIXES = {
     Path("AGENTS.md"): (
         "- Event: ",
         "- **Produce** ",
-        "- **Consume** `schema` from ",
+        "- **Consume** ",
+        "This repo participates in the ",
+        "**Org:**",
+        "**Delivery:**",
+        "**Repo:**",
     ),
     Path("CHANGELOG.md"): ("[Unreleased]:", "[0.1.0]:"),
-    Path("CLAUDE.md"): ("**Org:**", "- **Produces** → ", "- **Consumes** ← "),
+    Path("CLAUDE.md"): (
+        "**Org:**",
+        "- **Produces** → ",
+        "- **Consumes** ← ",
+        "**Delivery:**",
+        "**Repo:**",
+    ),
     Path("DISCOVERY.md"): ("# Discovery:",),
-    Path("GEMINI.md"): ("**Org:**", "- **Produces** → ", "- **Consumes** ← "),
+    Path("GEMINI.md"): (
+        "**Org:**",
+        "- **Produces** → ",
+        "- **Consumes** ← ",
+        "**Delivery:**",
+        "**Repo:**",
+    ),
+    Path("docs/organvm-context.md"): (
+        "**Org:**",
+        "- **Produces** → ",
+        "- **Consumes** ← ",
+        "This repo participates in the ",
+        "- Event: ",
+        "- **Produce** ",
+        "- **Consume** ",
+    ),
     Path("ecosystem.yaml"): ("repo:", "organ:"),
     Path("README.md"): (
         "[![ORGAN-V: Logos]",
@@ -531,12 +717,16 @@ REQUIRED_CI_REQUIREMENTS = """PyYAML==6.0.3 \\
     --hash=sha256:96b533f0e99f6579b3d4d4995707cf36df9100d67e0c8303a0c55b27b5f99bc5 \\
     --hash=sha256:5fcd34e47f6e0b794d17de1b4ff496c00986e1c83f7ab2fb8fcfe9616ff7477b \\
     --hash=sha256:64386e5e707d03a7e172c0701abfb7e10f0fb753ee1d773128192742712a98fd
+markdown-it-py==4.0.0 \\
+    --hash=sha256:87327c59b172c5011896038353a81343b6754500a08cd7a4973bb48c6d578147
+mdurl==0.1.2 \\
+    --hash=sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8
 """
 REQUIRED_CI_INSTALL_COMMAND = (
     "python3 -m pip install --require-hashes --only-binary=:all: "
     "-r requirements-ci.txt"
 )
-REQUIRED_LOCAL_CI_PREREQUISITES = ("Python 3.12", "PyYAML")
+REQUIRED_LOCAL_CI_PREREQUISITES = ("Python 3.12", "PyYAML", "markdown-it-py")
 REQUIRED_LOCAL_CI_COMMANDS = (
     REQUIRED_CI_INSTALL_COMMAND,
     'python3 -c "',
@@ -734,7 +924,7 @@ CANONICAL_MAPPING_IDENTITIES = {
         "org": CANONICAL_ORGANIZATION,
         "repo": CANONICAL_REPOSITORY,
         "produces": CANONICAL_PRODUCTION_EDGES,
-        "consumes": [CANONICAL_SCHEMA_DEPENDENCY],
+        "consumes": [CANONICAL_SCHEMA_DEPENDENCY, CANONICAL_VALIDATOR_DEPENDENCY],
         "subscriptions": CANONICAL_SUBSCRIPTIONS,
     },
     Path("ecosystem.yaml"): {
@@ -743,6 +933,7 @@ CANONICAL_MAPPING_IDENTITIES = {
     },
 }
 IDENTITY_URL_TARGETS = {
+    Path("AGENTS.md"): {CANONICAL_REPOSITORY: CANONICAL_ORGANIZATION},
     Path("CHANGELOG.md"): {CANONICAL_REPOSITORY: CANONICAL_ORGANIZATION},
     Path("CLAUDE.md"): {CANONICAL_REPOSITORY: CANONICAL_ORGANIZATION},
     Path("DISCOVERY.md"): {CANONICAL_REPOSITORY: CANONICAL_ORGANIZATION},
@@ -750,6 +941,9 @@ IDENTITY_URL_TARGETS = {
     Path("README.md"): {
         CANONICAL_REPOSITORY: CANONICAL_ORGANIZATION,
         "public-process": PUBLIC_PROCESS_ORGANIZATION,
+    },
+    Path("docs/organvm-context.md"): {
+        CANONICAL_REPOSITORY: CANONICAL_ORGANIZATION,
     },
     Path("ecosystem.yaml"): {CANONICAL_REPOSITORY: CANONICAL_ORGANIZATION},
     Path("schemas/frontmatter-schema.yaml"): {
@@ -2339,6 +2533,207 @@ def _list_item_content(line: str) -> tuple[int, str] | None:
     if gap_columns > 4:
         content = " " * (gap_columns - 1) + content
     return marker_columns + padding, content
+
+
+def _rendered_identity_line(line: str) -> str | None:
+    """Return a line as an identity claim reads once rendered, or None for code.
+
+    Blockquote and list containers, however nested, are removed. Any list item,
+    whatever its marker or depth, is written as "- " so it compares as one.
+    """
+    text = line.expandtabs(4).strip()
+    listed = False
+    while True:
+        item = _list_item_content(_strip_blockquote_prefixes(text).lstrip())
+        if item is None:
+            break
+        listed = True
+        content = item[1]
+        # Five or more columns after a marker leave indented code in the item.
+        if content.startswith("    "):
+            return None
+        text = content.strip()
+    if not listed:
+        return _strip_blockquote_prefixes(text).strip()
+    return f"- {text}"
+
+
+# Files whose bold identity labels are judged as a reader sees them.
+VISIBLE_CLAIM_PATHS = {
+    Path("AGENTS.md"),
+    Path("CLAUDE.md"),
+    Path("GEMINI.md"),
+    Path("docs/organvm-context.md"),
+}
+
+
+class _VisibleLineParser(HTMLParser):
+    """Collect rendered blocks as a browser displays them.
+
+    Each block is its text with display whitespace collapsed, one bold flag per
+    character, one inline-code flag per character, and the offsets at which its
+    source lines begin.
+    """
+
+    _BOLD = {"b", "strong"}
+    _HIDDEN = {"pre", "script", "style", "template"}
+    _BREAKS = {
+        "address", "article", "aside", "blockquote", "br", "dd", "details",
+        "div", "dl", "dt", "figure", "footer", "h1", "h2", "h3", "h4", "h5",
+        "h6", "header", "hr", "li", "main", "nav", "ol", "p", "section",
+        "summary", "table", "tr", "ul",
+    }
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.blocks: list[tuple[str, list[bool], list[bool], list[int]]] = []
+        self._chars: list[tuple[str, bool, bool]] = []
+        self._code = 0
+        self._bold = 0
+        self._hidden = 0
+
+    def _break(self) -> None:
+        text: list[str] = []
+        bold: list[bool] = []
+        code: list[bool] = []
+        starts: list[int] = []
+        spaced = new_line = False
+        for char, is_bold, is_code in self._chars:
+            if unicodedata.category(char) == "Cf":
+                continue  # zero-width characters are not displayed
+            if char.isspace():
+                spaced = True
+                new_line = new_line or char == "\n"
+                continue
+            if spaced and text:
+                text.append(" ")
+                bold.append(is_bold)
+                code.append(False)
+            if new_line or not text:
+                starts.append(len(text))
+            text.append(char)
+            bold.append(is_bold)
+            code.append(is_code)
+            spaced = new_line = False
+        if text:
+            self.blocks.append(("".join(text), bold, code, starts))
+        self._chars = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in self._BOLD:
+            self._bold += 1
+        elif tag in self._HIDDEN:
+            self._hidden += 1
+        if tag in self._BREAKS:
+            self._break()
+        elif tag == "code":
+            self._code += 1
+            if self._chars:
+                # Inline code ends a word even when no space precedes it.
+                self._chars.append((" ", self._bold > 0, False))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self._BOLD:
+            self._bold = max(self._bold - 1, 0)
+        elif tag in self._HIDDEN:
+            self._hidden = max(self._hidden - 1, 0)
+        elif tag == "code":
+            self._code = max(self._code - 1, 0)
+        if tag in self._BREAKS:
+            self._break()
+
+    def handle_data(self, data: str) -> None:
+        if not self._hidden:
+            self._chars.extend(
+                (char, self._bold > 0, self._code > 0) for char in data
+            )
+
+    def close(self) -> None:
+        super().close()
+        self._break()
+
+
+def _visible_blocks(
+    content: str,
+) -> list[tuple[str, list[bool], list[bool], list[int]]]:
+    """Render CommonMark and return each visible block outside code blocks."""
+    parser = _VisibleLineParser()
+    parser.feed(MarkdownIt("commonmark").render(content))
+    parser.close()
+    return parser.blocks
+
+
+def _stands_apart(text: str, bold: list[bool], first: int) -> bool:
+    """Whether a label at ``first`` is set apart from the words before it."""
+    # A space carries the weight of the word after it, so look past it.
+    before = first - 2 if text[first - 1] == " " else first - 1
+    return text[first - 1] in " (|" and not (before >= 0 and bold[before])
+
+
+def _code_value_follows(text: str, code: list[bool], end: int) -> bool:
+    """Whether inline code comes next, past any space, colon or arrow."""
+    while end < len(text) and not code[end] and text[end] in " :\u2192\u2190":
+        end += 1
+    return end < len(text) and code[end]
+
+
+def _visible_claims(content: str, prefix: str) -> list[str]:
+    """Return visible claims made with the bold label named by ``prefix``.
+
+    Emphasis, HTML, entities and links are resolved by the renderer, so only
+    text a reader sees counts. The whole bold word of the label must be bold
+    (trailing punctuation may sit outside); plain prose is not a claim. A label
+    that wraps onto the next source line reads as one line. A label ending in a
+    colon or an arrow is also a claim in the middle of a line when its words and
+    colon are bold and set apart. Any other label whose bold word stands apart
+    mid-line (a colon left outside the bold, or a label such as ``Produce``) is a
+    claim only when an inline-code value follows it, so prose stays prose.
+    """
+    bare = prefix.removeprefix("- ")
+    label = bare.replace("**", "").strip()
+    bold_word = bare.split("**")[1]
+    # A word label must end there.
+    boundary = r"(?!\w)" if label[-1].isalnum() else ""
+    pattern = re.compile(
+        "(?:- )?" + r"\s*".join(map(re.escape, label.split())) + boundary
+    )
+    structured = label.endswith((":", "\u2192", "\u2190"))
+    # Mid-line, a dash is an ordinary separator and never part of the field.
+    field = re.compile(pattern.pattern.removeprefix("(?:- )?"))
+    claims = []
+    for text, bold, code, starts in _visible_blocks(content):
+        for match in field.finditer(text):
+            first = match.start()
+            if first in starts or not _stands_apart(text, bold, first):
+                continue
+            if label.endswith(":") and text[match.end() - 1] != ":":
+                continue
+            if not all(
+                bold[at] for at in range(first, match.end()) if text[at].isalnum()
+            ):
+                continue
+            # A bold colon or a bold-worded arrow reads as a field by itself.
+            as_field = structured and (
+                not label.endswith(":") or bold[match.end() - 1]
+            )
+            if not (as_field or _code_value_follows(text, code, match.end())):
+                continue
+            end = next((at for at in starts if at >= match.end()), len(text))
+            claims.append(text[first:end].strip())
+        for start in starts:
+            match = pattern.match(text, start)
+            if match is None:
+                continue
+            first = match.end() - len(match.group(0).removeprefix("- "))
+            if not all(
+                bold[first + offset]
+                for offset, char in enumerate(bold_word)
+                if char.isalnum()
+            ):
+                continue
+            end = next((at for at in starts if at >= match.end()), len(text))
+            claims.append(text[start:end].strip())
+    return claims
 
 
 def _normalize_list_container_line(
@@ -5056,6 +5451,10 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
         if not isinstance(data, dict):
             errors.append(f"{relative_path}: identity document must be a YAML mapping")
             continue
+        if relative_path == Path("seed.yaml"):
+            metadata = data.get("metadata")
+            if not isinstance(metadata, dict) or metadata.get("delivery") != "reference-only":
+                errors.append(f"{relative_path}: expected metadata.delivery=reference-only")
         for field, expected in expected_fields.items():
             actual = data.get(field)
             if actual != expected:
@@ -5140,12 +5539,17 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
                     "exact reviewed identity and planning fields"
                 )
 
-    rendered_identity_paths = {Path("AGENTS.md"), Path("CLAUDE.md"), Path("GEMINI.md")}
+    rendered_identity_paths = {
+        Path("AGENTS.md"),
+        Path("CLAUDE.md"),
+        Path("GEMINI.md"),
+        Path("docs/organvm-context.md"),
+    }
     for relative_path, expected_lines in CANONICAL_IDENTITY_LINES.items():
         path = root / relative_path
         try:
             content = path.read_text(encoding="utf-8")
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             errors.append(f"{relative_path}: cannot audit repository identity: {exc}")
             continue
         lines = (
@@ -5161,14 +5565,35 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
                     f"once: {expected_line!r}; found {occurrences}"
                 )
         for prefix in IDENTITY_LINE_PREFIXES[relative_path]:
-            actual_prefixed = [
-                line.strip() for line in lines if line.strip().startswith(prefix)
-            ]
             expected_prefixed = [
                 line.strip()
                 for line in expected_lines
                 if line.strip().startswith(prefix)
             ]
+            candidates = (
+                map(_rendered_identity_line, lines)
+                if relative_path in rendered_identity_paths
+                else (line.strip() for line in lines)
+            )
+            if relative_path in VISIBLE_CLAIM_PATHS and "**" in prefix:
+                # Compare what a reader sees, not how the source spells it.
+                actual_prefixed = _visible_claims(content, prefix)
+                # A canonical line may carry this label after another one.
+                expected_prefixed = [
+                    claim
+                    for line in expected_lines
+                    for claim in _visible_claims(line, prefix)
+                ]
+            else:
+                actual_prefixed = [
+                    item
+                    for item in candidates
+                    if item is not None
+                    and (
+                        item.startswith(prefix)
+                        or item.removeprefix("- ").startswith(prefix)
+                    )
+                ]
             if actual_prefixed != expected_prefixed:
                 errors.append(
                     f"{relative_path}: canonical identity lines for prefix "
@@ -5181,9 +5606,12 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
         path = root / relative_path
         try:
             content = path.read_text(encoding="utf-8")
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             errors.append(f"{relative_path}: cannot audit repository identity: {exc}")
             continue
+        if relative_path == Path("docs/organvm-context.md"):
+            # The sibling list names a real repository that ends in the old owner.
+            content = content.replace(f"`github-config--{legacy_owner}`", "", 1)
         if legacy_owner in content:
             errors.append(
                 f"{relative_path}: stale legacy repository owner {legacy_owner!r}"
@@ -5192,7 +5620,7 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
     for relative_path, target_owners in IDENTITY_URL_TARGETS.items():
         try:
             content = (root / relative_path).read_text(encoding="utf-8")
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             errors.append(f"{relative_path}: cannot audit repository URLs: {exc}")
             continue
         normalized_targets = {
@@ -5212,6 +5640,48 @@ def _validate_repository_identity(root: Path, errors: list[str]) -> None:
                     f"{repository!r}: expected={expected_owner!r}, "
                     f"actual={actual_owner!r}"
                 )
+
+
+def _matches_generated_snapshot(text: str, snapshot: str) -> bool:
+    """Compare generator output exactly, letting only its sync timestamps vary."""
+    pattern = GENERATED_TIMESTAMP_PATTERN.join(
+        map(re.escape, snapshot.split(GENERATED_TIMESTAMP_SLOT))
+    )
+    return re.fullmatch(pattern, text) is not None
+
+
+def _validate_generated_context(root: Path, errors: list[str]) -> None:
+    """Pin every generator-owned byte; hand-written text outside markers is free."""
+    context_path = Path("docs/organvm-context.md")
+    for relative_path in (*GENERATED_BLOCKS, context_path):
+        try:
+            # Read bytes so that line-ending drift is not normalized away.
+            content = (root / relative_path).read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            errors.append(f"{relative_path}: cannot audit generated context: {exc}")
+            continue
+        if relative_path == context_path:
+            owned, snapshot = content, GENERATED_CONTEXT_DOCUMENT
+        else:
+            start = content.find(GENERATED_BLOCK_START)
+            end = content.find(GENERATED_BLOCK_END)
+            if (
+                content.count(GENERATED_BLOCK_START) != 1
+                or content.count(GENERATED_BLOCK_END) != 1
+                or end < start
+            ):
+                errors.append(
+                    f"{relative_path}: expected exactly one ordered "
+                    "ORGANVM:AUTO block"
+                )
+                continue
+            owned = content[start : end + len(GENERATED_BLOCK_END)]
+            snapshot = GENERATED_BLOCKS[relative_path]
+        if not _matches_generated_snapshot(owned, snapshot):
+            errors.append(
+                f"{relative_path}: generated context differs from the accepted "
+                "generator snapshot"
+            )
 
 
 def validate(root: Path) -> list[str]:
@@ -5241,7 +5711,7 @@ def validate(root: Path) -> list[str]:
         if requirements != REQUIRED_CI_REQUIREMENTS:
             errors.append(
                 "requirements-ci.txt: dependency lock must exactly pin the "
-                "canonical PyYAML artifacts"
+                "canonical CI artifacts"
             )
 
     _validate_schema_inventory(root, errors)
@@ -5435,6 +5905,7 @@ def validate(root: Path) -> list[str]:
     _validate_log_template(root, errors)
     _validate_readme(root, required_map, optional_map, errors)
     _validate_repository_identity(root, errors)
+    _validate_generated_context(root, errors)
 
     for relative_path in sorted(READER_MODE_TEMPLATES):
         path = root / relative_path
